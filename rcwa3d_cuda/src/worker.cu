@@ -54,7 +54,9 @@ static void CheckProblem(const WorkerSizes& sz, const Device& device, const Valu
         ProblemError("value table rows != number of wavelengths");
     // layer by layer check for shape descriptors for er and ur
     for (int l = 0; l < sz.num_layers; ++l)
+    {
         for (const ShapeDesc* s : {&device.er_desc[l], &device.ur_desc[l]})
+        {
             if (s->type < SHAPE_UNIFORM || s->type > SHAPE_SQUARE ||
                 s->value_in < 0 || s->value_in >= table.num_values ||
                 s->value_out < 0 || s->value_out >= table.num_values)
@@ -62,6 +64,8 @@ static void CheckProblem(const WorkerSizes& sz, const Device& device, const Valu
                 std::cerr << "RunWorker: invalid ShapeDesc on layer " << l << '\n';
                 std::abort();
             }
+        }
+    }
 }
 
 
