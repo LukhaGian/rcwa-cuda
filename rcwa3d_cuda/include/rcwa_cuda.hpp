@@ -28,7 +28,7 @@ struct Device
     std::vector<Real> t{};   // thickness per layer, size num_layers
 
     Device(int Nx_, int Ny_, int num_layers_, Real Lx_, Real Ly_, const std::vector<ShapeDesc>& er_desc_, 
-        const std::vector<ShapeDesc>& ur_desc_, const std::vector<Real>& t_, int Nx_harmonics_, int Ny_harmonics_) 
+        const std::vector<ShapeDesc>& ur_desc_, const std::vector<Real>& t_) 
         : Nx(Nx_), Ny(Ny_), num_layers(num_layers_), Lx(Lx_), Ly(Ly_), er_desc(er_desc_), ur_desc(ur_desc_), t(t_)
     {
     }

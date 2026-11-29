@@ -94,7 +94,7 @@ int main()
     std::vector<ShapeDesc> ur_desc{ur_0, ur_1, ur_2, ur_3};
 
     // Build the device
-    Device device(Nx, Ny, thickness.size(), Lx, Ly, er_desc, ur_desc, thickness, Nx_harmonics, Ny_harmonics);
+    Device device(Nx, Ny, thickness.size(), Lx, Ly, er_desc, ur_desc, thickness);
 
 
 
