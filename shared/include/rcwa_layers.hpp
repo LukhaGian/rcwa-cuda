@@ -70,7 +70,7 @@ RCWA_HD inline bool InsideShape(const ShapeDesc& s, int idx, int idy, int Nx, in
             Real y_rel = y - (Ly/2.0 - s.p0/2.0);
             return ((y_rel >= 0) && (y_rel <= s.p0) && (std::abs(x - (Lx/2.0)) <= (y_rel/2.0)));
         }
-            case SHAPE_SQUARE:
+        case SHAPE_SQUARE:
             // s.p0 = half_size = std::min(Nx, Ny) / 4.0;
             return ((idy >= ((Ny/2.0) - s.p0)) && (idy < ((Ny/2.0) + s.p0)) && (idx >= ((Nx/2.0) - s.p0)) && (idx < ((Nx/2.0) + s.p0)));
         default:
