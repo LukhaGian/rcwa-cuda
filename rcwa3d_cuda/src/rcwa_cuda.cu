@@ -69,6 +69,7 @@ __global__ void NormalizeQuadShiftFFT(cuda_Complex_d* data, int Nx, int Ny, int 
 
     if (idx < total_elements)
     {
+        // Mapping (row-major): idx = layer * (half_Nx * half_Ny) + half_Nx * y + x
         int x = idx % half_Nx;
         int y = (idx / half_Nx) % half_Ny;
         int layer = idx / elements_per_layer;
@@ -117,13 +118,9 @@ __global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_d
         int kx = (Nx / 2) + px_m - px_n;
         int ky = (Ny / 2) + py_m - py_n;
 
-        int c_offset = out_idx;
         if (kx >= 0 && kx < Nx && ky >= 0 && ky < Ny) 
-        {
-            int f_offset = layer * Nx * Ny + ky * Nx + kx;
-            conv_data[c_offset] = fft_data[f_offset];
-        } 
+            conv_data[out_idx] = fft_data[layer * Nx * Ny + ky * Nx + kx];
         else
-            conv_data[c_offset] = make_cuDoubleComplex(0.0, 0.0);
+            conv_data[out_idx] = make_cuDoubleComplex(0.0, 0.0);
     }
 }
