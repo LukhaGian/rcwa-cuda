@@ -69,7 +69,7 @@ struct RCWAParams
 
 // Build layers
 __global__ void BuildLayers(const ShapeDesc* er_desc, const ShapeDesc* ur_desc, const cuda_Complex_d* values,
-                            cuda_Complex_d* er, cuda_Complex_d* ur, int Nx, int Ny, double Lx, double Ly);
+                            cuda_Complex_d* er, cuda_Complex_d* ur, int Nx, int Ny, Real Lx, Real Ly);
 
 // Function that performs FFT and normalization on the device
 void convMat_cu(cufftHandle& plan, cuda_Complex_d* d_er_ptr, cuda_Complex_d* d_ur_ptr, cuda_Complex_d* d_erc_ptr,
@@ -83,5 +83,6 @@ __global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_d
 
 // Function that computes the Wave Vector expansion
 void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
-                   cuda_Complex_d* d_K_z_trn, cuda_Complex_d d_k_x_inc, cuda_Complex_d d_k_y_inc, int Q, int PQ, cudaStream_t stream); 
+                   cuda_Complex_d* d_K_z_trn, Complex k_x_inc, Complex k_y_inc, Real Lx, Real Ly, 
+                   int Q, int PQ, cudaStream_t stream); 
 
