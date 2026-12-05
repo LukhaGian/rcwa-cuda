@@ -124,3 +124,11 @@ __global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_d
             conv_data[out_idx] = make_cuDoubleComplex(0.0, 0.0);
     }
 }
+
+void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
+                   cuda_Complex_d* d_K_z_trn, cuda_Complex_d d_k_x_inc, cuda_Complex_d d_k_y_inc, int Q, int PQ, cudaStream_t stream)
+{
+    /*
+    Function that computes the Wave Vector expansion.
+    */
+} 

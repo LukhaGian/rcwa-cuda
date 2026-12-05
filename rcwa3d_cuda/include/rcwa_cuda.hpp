@@ -81,5 +81,7 @@ __global__ void NormalizeQuadShiftFFT(cuda_Complex_d* data, int Nx, int Ny, int 
 // Kernel that assembles the convolution matrix
 __global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_data, int Nx, int Ny, int num_layers, int Nx_harmonics, int Ny_harmonics, int Q, int PQ);
 
-
+// Function that computes the Wave Vector expansion
+void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
+                   cuda_Complex_d* d_K_z_trn, cuda_Complex_d d_k_x_inc, cuda_Complex_d d_k_y_inc, int Q, int PQ, cudaStream_t stream); 
 
