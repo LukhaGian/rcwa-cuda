@@ -126,10 +126,68 @@ __global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_d
 }
 
 void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
-                   cuda_Complex_d* d_K_z_trn, Complex k_x_inc, Complex k_y_inc, Real Lx, Real Ly, 
-                   int Q, int PQ, cudaStream_t stream)
+                   cuda_Complex_d* d_K_z_trn, Complex k_x_inc, Complex k_y_inc, Real c_x, Real c_y, Complex ur_er_ref, Complex ur_er_trn,
+                   int Nx_harmonics, int Ny_harmonics, int Q, int PQ, cudaStream_t stream)
 {
     /*
-    Function that computes the Wave Vector expansion.
+    Function that computes the Wave Vector expansions for Kx, Ky, Kz, Kz_ref and Kz_trn.
     */
+    WaveVectorComp<<<1, 256, 0, stream>>>(d_K_x, d_K_y, d_K_z, d_K_z_ref, d_K_z_trn,
+                                         *reinterpret_cast<cuda_Complex_d*>(&k_x_inc), *reinterpret_cast<cuda_Complex_d*>(&k_y_inc),
+                                         *reinterpret_cast<cuda_Real_d*>(&c_x), *reinterpret_cast<cuda_Real_d*>(&c_y),
+                                         *reinterpret_cast<cuda_Complex_d*>(&ur_er_ref), *reinterpret_cast<cuda_Complex_d*>(&ur_er_trn),
+                                         Nx_harmonics, Ny_harmonics, Q, PQ);
+    CHECK(cudaGetLastError());
 } 
+
+__host__ __device__ inline cuda_Complex_d cuCsq(cuda_Complex_d z)
+{
+    /*
+    Inline function that computes the square of a complex value.
+    */
+    return make_cuDoubleComplex(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y);
+}
+
+__host__ __device__ inline cuda_Complex_d cuUnsignedSqrt(cuda_Complex_d z)
+{
+    /*
+    Inline function that computes an unsigned sqrt, it avoids branch cut issues from IEEE 754 signed zero.
+    */
+    cuda::std::complex<Real> z_v(z.x, z.y);
+    if (z_v.imag() == 0.0)
+        z_v.imag(0.0);
+    z_v = cuda::std::sqrt(z_v);
+    return make_cuDoubleComplex(z_v.real(), z_v.imag());
+}
+
+__global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
+                   cuda_Complex_d* d_K_z_trn, cuda_Complex_d k_x_inc, cuda_Complex_d k_y_inc, cuda_Real_d c_x, cuda_Real_d c_y, cuda_Complex_d ur_er_ref, cuda_Complex_d ur_er_trn,
+                   int Nx_harmonics, int Ny_harmonics, int Q, int PQ)
+{
+    /*
+    Kernel that computes the Wave Vector expansions for Kx, Ky, Kz, Kz_ref and Kz_trn.
+    */
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+
+    if (idx < PQ)
+    {
+        // get row and column to determine the entry for the flattened meshgrid
+        // layout is by rows --> idx = Q * c + r
+        int r = idx % Q;
+        int c = idx / Q; 
+        cuda_Complex_d k_x = make_cuDoubleComplex(k_x_inc.x - c_x * (static_cast<cuda_Real_d>(-Nx_harmonics + c)), k_x_inc.y);
+        cuda_Complex_d k_y = make_cuDoubleComplex(k_y_inc.x - c_y * (static_cast<cuda_Real_d>(-Ny_harmonics + r)), k_y_inc.y);
+        d_K_x[idx] = k_x;
+        d_K_y[idx] = k_y;
+        cuda_Complex_d k_x_sqr = cuCsq(k_x);
+        cuda_Complex_d k_y_sqr = cuCsq(k_y);
+        cuda_Complex_d k_z_ent = make_cuDoubleComplex(1.0 - k_x_sqr.x - k_y_sqr.x, - k_x_sqr.y - k_y_sqr.y);
+        d_K_z[idx] = cuConj(cuUnsignedSqrt(k_z_ent));
+        cuda_Complex_d k_z_ref_ent = make_cuDoubleComplex(ur_er_ref.x - k_x_sqr.x - k_y_sqr.x, ur_er_ref.y - k_x_sqr.y - k_y_sqr.y);
+        cuda_Complex_d trn_val = cuConj(cuUnsignedSqrt(k_z_ref_ent));
+        d_K_z_ref[idx] = make_cuDoubleComplex(- trn_val.x, - trn_val.y);
+        cuda_Complex_d k_z_trn_ent = make_cuDoubleComplex(ur_er_trn.x - k_x_sqr.x - k_y_sqr.x, ur_er_trn.y - k_x_sqr.y - k_y_sqr.y);
+        d_K_z_trn[idx] = cuConj(cuUnsignedSqrt(k_z_trn_ent));
+    }
+
+}
