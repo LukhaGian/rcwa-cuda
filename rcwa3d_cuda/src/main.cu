@@ -48,8 +48,8 @@ int main()
     int Nx = 2048; // make sure it's always even
     int Ny = 2048;
 
-    int Nx_harmonics = 1;
-    int Ny_harmonics = 1;
+    int Nx_harmonics = 5;
+    int Ny_harmonics = 5;
 
     int P = 2 * Nx_harmonics + 1; // total number of harmonics along x axis
     int Q = 2 * Ny_harmonics + 1; // total number of harmonics along y axis
@@ -69,7 +69,7 @@ int main()
 
     // Debugging for a specific wavelength
     bool debug = true;
-    const int debug_target = 5; // index of wavelength whose erc/urc we print
+    const int debug_target = 0; // index of wavelength whose erc/urc we print
     // Modify the table for that specific wavelength
     //table.values[table.num_values * debug_target + 1] = Complex(4.0, 0.0);
 
@@ -165,6 +165,7 @@ int main()
             std::cout << "debug: wavelength " << w.debug_wavelength << " (lambda0 = " << source.lambda0[w.debug_wavelength]
                       << ") solved on GPU " << w.gpu << '\n';
             // Convolution results from the worker that solved debug_target
+            /*
             const auto* erc = reinterpret_cast<const Complex*>(w.h_erc); // raw pointer
             const auto* urc = reinterpret_cast<const Complex*>(w.h_urc);
             int check_layer = device.num_layers;
@@ -178,6 +179,33 @@ int main()
             std::cout << "Size of urc " << convmat_elements << '\n'; 
             for (size_t i = lower_bound; i < upper_bound; ++i) 
                 std::cout << urc[i] << '\n';
+            */
+            // Wave vector expansion results
+            const auto* K_x = reinterpret_cast<const Complex*>(w.h_K_x);
+            const auto* K_y = reinterpret_cast<const Complex*>(w.h_K_y);
+            const auto* K_z = reinterpret_cast<const Complex*>(w.h_K_z);
+            const auto* K_z_ref = reinterpret_cast<const Complex*>(w.h_K_z_ref);
+            const auto* K_z_trn = reinterpret_cast<const Complex*>(w.h_K_z_trn);
+            std::cout << "----------------------------------------" << '\n';
+            std::cout << "K_x" << '\n';
+            for (int i = 0; i < PQ; ++i)
+                std::cout<< K_x[i] << '\n';
+            std::cout << "----------------------------------------" << '\n';
+            std::cout << "K_y" << '\n';
+            for (int i = 0; i < PQ; ++i)
+                std::cout<< K_y[i] << '\n';
+            std::cout << "----------------------------------------" << '\n';
+            std::cout << "K_z" << '\n';
+            for (int i = 0; i < PQ; ++i)
+                std::cout<< K_z[i] << '\n';
+            std::cout << "----------------------------------------" << '\n';
+            std::cout << "K_z_ref" << '\n';
+            for (int i = 0; i < PQ; ++i)
+                std::cout<< K_z_ref[i] << '\n';
+                        std::cout << "----------------------------------------" << '\n';
+            std::cout << "K_z_trn" << '\n';
+            for (int i = 0; i < PQ; ++i)
+                std::cout<< K_z_trn[i] << '\n';
         }
     }
 
