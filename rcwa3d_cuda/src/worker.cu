@@ -52,6 +52,16 @@ static void CheckProblem(const WorkerSizes& sz, const Device& device, const Valu
     // source -- table no. wavelengths
     if (static_cast<int>(source.lambda0.size()) != table.num_wavelengths)
         ProblemError("value table rows != number of wavelengths");
+    if (static_cast<int>(source.k0.size()) != table.num_wavelengths)
+        ProblemError("value table rows != number of wavelengths");
+    if (static_cast<int>(source.theta.size()) != table.num_wavelengths)
+        ProblemError("value table rows != number of wavelengths");
+    if (static_cast<int>(source.phi.size()) != table.num_wavelengths)
+        ProblemError("value table rows != number of wavelengths");
+    if (static_cast<int>(source.pte.size()) != table.num_wavelengths)
+        ProblemError("value table rows != number of wavelengths");
+    if (static_cast<int>(source.ptm.size()) != table.num_wavelengths)
+        ProblemError("value table rows != number of wavelengths");
     // layer by layer check for shape descriptors for er and ur
     for (int l = 0; l < sz.num_layers; ++l)
     {
@@ -93,6 +103,7 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     // Set byte sizes
     w.fft_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(Nx) * Ny * num_layers;
     w.convMat_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ) * PQ * num_layers;
+    w.wave_vector_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ);
     
     // Batched 2D FFT over all layers, plan bound to worker w's stream
     int rank = 2; // 2D FFT
@@ -117,20 +128,37 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     {
         CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_erc), w.convMat_bytes));
         CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_urc), w.convMat_bytes));
+        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_x), w.wave_vector_bytes));
+        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_y), w.wave_vector_bytes));
+        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z), w.wave_vector_bytes));
+        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_ref), w.wave_vector_bytes));
+        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_trn), w.wave_vector_bytes));
+
     }
     // Device work buffers
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_er), w.fft_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ur), w.fft_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_erc), w.convMat_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_urc), w.convMat_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.d_K_x), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.d_K_y), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.d_K_z), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.d_K_z_ref), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.d_K_z_trn), w.wave_vector_bytes));
 
     
     // Problem buffers, by capacity: filled in RunWorker
     const size_t desc_bytes = sizeof(ShapeDesc) * num_layers;
     const size_t values_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(sizes.max_values) * sizes.max_wavelengths;
+    const size_t source_bytes = sizeof(cuda_Real_d) * static_cast<size_t>(sizes.max_wavelengths);
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_er_desc), desc_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ur_desc), desc_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_values), values_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_lambda0), source_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_theta), source_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_phi), source_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_pte), source_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ptm), source_bytes));
 }
 
 
@@ -138,7 +166,7 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
                const Source& source, const RCWAParams& params, std::atomic<int>& next_wavelength, int debug_target)
 {
     /*
-    Worker checks and uploads the problem (descriptors and value table), then pulls wavelength
+    Worker checks and uploads the problem (descriptors, value table and source), then pulls wavelength
     indices from the shared counter until none are left and solves each one on this worker's stream.
     For now only the convolution matrices are computed.
     */
@@ -148,9 +176,19 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
     // Load the problem: a few KB, pageable is ok
     const size_t desc_bytes = sizeof(ShapeDesc) * w.sizes.num_layers;
     const size_t values_bytes = sizeof(Complex) * table.values.size(); // upload the current table, not the max capacity
+    const size_t source_bytes = sizeof(cuda_Real_d) * static_cast<size_t>(source.lambda0.size()); // upload the source
+    // descriptors
     CHECK(cudaMemcpyAsync(w.d_er_desc, device.er_desc.data(), desc_bytes, cudaMemcpyHostToDevice, w.stream));
     CHECK(cudaMemcpyAsync(w.d_ur_desc, device.ur_desc.data(), desc_bytes, cudaMemcpyHostToDevice, w.stream));
+    // values
     CHECK(cudaMemcpyAsync(w.d_values, table.values.data(), values_bytes, cudaMemcpyHostToDevice, w.stream));
+    // source
+    CHECK(cudaMemcpyAsync(w.d_lambda0, source.lambda0.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
+    CHECK(cudaMemcpyAsync(w.d_theta, source.theta.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
+    CHECK(cudaMemcpyAsync(w.d_phi, source.phi.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
+    CHECK(cudaMemcpyAsync(w.d_pte, source.pte.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
+    CHECK(cudaMemcpyAsync(w.d_ptm, source.ptm.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
+    // sync stream
     CHECK(cudaStreamSynchronize(w.stream)); // the caller may change the host vectors after the run --> sync
     
     w.num_values = table.num_values; // get the number of values of the loaded table, potentially smaller than the preallocated w.sizes.max_values
@@ -177,6 +215,8 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
         CHECK(cudaGetLastError());
         convMat_cu(w.plan, w.d_er, w.d_ur, w.d_erc, w.d_urc, Nx, Ny, 
                    w.sizes.num_layers, w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
+        // Compute incidence vector for the given wavelength
+        
 
         // WIP: wave vectors, gap medium, layer S-matrices, R/T for wavelength i
 

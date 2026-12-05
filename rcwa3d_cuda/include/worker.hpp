@@ -38,19 +38,38 @@ struct StreamWorker
     // byte sizes
     size_t fft_bytes{}; // Nx * Ny * num_layers cuda_Complex_d values
     size_t convMat_bytes{}; // PQ * PQ * num_layers cuda_Complex_d values
+    size_t wave_vector_bytes{}; // PQ cuda_Complex_d values
     // pinned host buffers
     cuda_Complex_d* h_erc{}; // testing only: nullptr unless debug flag
     cuda_Complex_d* h_urc{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_K_x{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_K_y{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_K_z{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_K_z_ref{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_K_z_trn{}; // testing only: nullptr unless debug flag
     int debug_wavelength{-1}; // testing only: index of the wavelength stored in h_erc/h_urc, -1 = none
     // device work buffers
     cuda_Complex_d* d_er{};
     cuda_Complex_d* d_ur{};
     cuda_Complex_d* d_erc{};
     cuda_Complex_d* d_urc{};
+    cuda_Complex_d* d_K_x{}; // wave vectors
+    cuda_Complex_d* d_K_y{};
+    cuda_Complex_d* d_K_z{};
+    cuda_Complex_d* d_K_z_ref{};
+    cuda_Complex_d* d_K_z_trn{};
     // shape descriptors in device, allocated by capacity in InitWorker, filled by RunWorker
     ShapeDesc* d_er_desc{};
     ShapeDesc* d_ur_desc{};
+    // source values in source, allocated by capacity in InitWorker, filled by RunWorker
     cuda_Complex_d* d_values{}; // whole value table, row i = wavelength i
+    cuda_Real_d* d_lambda0{}; // all lambdas
+    cuda_Real_d* d_k0{}; // all wave numbers in vacuum
+    cuda_Real_d* d_theta{}; // all polar angles
+    cuda_Real_d* d_phi{}; // all azimuthal angles
+    cuda_Real_d* d_pte{}; // all TE pol
+    cuda_Real_d* d_ptm{}; // all TM pol
+    // loaded table
     int num_values{}; // no. columns of the loaded table (current when calling RunWorker, <= sizes.max_values), row stride of d_val
     int num_wavelengths{}; // no. rows of the loaded table (current when calling RunWorker, <= sizes.max_wavelengths))
 };
