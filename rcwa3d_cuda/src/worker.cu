@@ -2,7 +2,8 @@
 #include <iostream>
 #include <cstdlib>
 #include <initializer_list> // passing a braced list of values to constructors and functions
-
+#include <cmath>
+#include <complex>
 
 WorkerSizes MakeSizes(const Device& device, const RCWAParams& params, const ValueTable& table)
 {
@@ -216,7 +217,14 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
         convMat_cu(w.plan, w.d_er, w.d_ur, w.d_erc, w.d_urc, Nx, Ny, 
                    w.sizes.num_layers, w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
         // Compute incidence vector for the given wavelength
-        
+        Complex n_inc = std::sqrt(params.er_ref * params.ur_ref); // refractive index
+        Real sin_theta = std::sin(source.theta[i]);
+        Real cos_theta = std::cos(source.theta[i]);
+        Real sin_phi = std::sin(source.phi[i]);
+        Real cos_phi = std::cos(source.phi[i]);
+        Complex k_x_inc = n_inc * sin_theta * cos_phi;
+        Complex k_y_inc = n_inc * sin_theta * sin_phi;
+        Complex k_z_inc = n_inc * cos_theta;
 
         // WIP: wave vectors, gap medium, layer S-matrices, R/T for wavelength i
 
@@ -224,6 +232,11 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
         {
             CHECK(cudaMemcpyAsync(w.h_erc, w.d_erc, w.convMat_bytes, cudaMemcpyDeviceToHost, w.stream));
             CHECK(cudaMemcpyAsync(w.h_urc, w.d_urc, w.convMat_bytes, cudaMemcpyDeviceToHost, w.stream));
+            CHECK(cudaMallocHost(w.h_K_x, w.d_K_x, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+            CHECK(cudaMallocHost(w.h_K_y, w.d_K_y, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+            CHECK(cudaMallocHost(w.h_K_z, w.d_K_z, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+            CHECK(cudaMallocHost(w.h_K_z_ref, w.d_K_z_ref, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+            CHECK(cudaMallocHost(w.h_K_z_trn, w.d_K_z_trn, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
             w.debug_wavelength = i;
         }
         CHECK(cudaStreamSynchronize(w.stream)); // wavelength i is complete
