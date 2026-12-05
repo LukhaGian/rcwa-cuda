@@ -259,9 +259,19 @@ void DestroyWorker(StreamWorker& w)
 
     CHECK(cudaSetDevice(w.gpu));
     CHECK(cudaStreamSynchronize(w.stream)); // nothing may still be using the buffers
+    CHECK(cudaFree(w.d_ptm));
+    CHECK(cudaFree(w.d_pte));
+    CHECK(cudaFree(w.d_phi));
+    CHECK(cudaFree(w.d_theta));
+    CHECK(cudaFree(w.d_lambda0));
     CHECK(cudaFree(w.d_values));
     CHECK(cudaFree(w.d_ur_desc));
     CHECK(cudaFree(w.d_er_desc));
+    CHECK(cudaFree(w.d_K_z_trn));
+    CHECK(cudaFree(w.d_K_z_ref));
+    CHECK(cudaFree(w.d_K_z));
+    CHECK(cudaFree(w.d_K_y));
+    CHECK(cudaFree(w.d_K_x));
     CHECK(cudaFree(w.d_urc));
     CHECK(cudaFree(w.d_erc));
     CHECK(cudaFree(w.d_ur));
