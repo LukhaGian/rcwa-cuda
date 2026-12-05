@@ -3,6 +3,7 @@
 #include "rcwa_layers.hpp"
 #include "cuda_check.hpp"
 #include <cuComplex.h> // for make_cuDoubleComplex
+#include <cuda/std/complex> // for more modern cuda functionalities
 #include <cufft.h>
 #include <cublas_v2.h>
 #include <cusolverDn.h>
@@ -10,7 +11,7 @@
 #include <complex>
 using namespace std::complex_literals; // Enables the '1i' literal
 
-using cuda_Complex_d = cufftDoubleComplex; // cuFFT Z2Z
+using cuda_Complex_d = cuDoubleComplex; // == cufftDoubleComplex (cuFFT Z2Z)
 static_assert(sizeof(Complex) == sizeof(cuda_Complex_d), "Complex and cuda_Complex_d must have the same size"); // explicit check, safe
 using cuda_Real_d = cufftDoubleReal; // cuFFT Real
 
@@ -83,6 +84,16 @@ __global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_d
 
 // Function that computes the Wave Vector expansion
 void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
-                   cuda_Complex_d* d_K_z_trn, Complex k_x_inc, Complex k_y_inc, Real Lx, Real Ly, 
-                   int Q, int PQ, cudaStream_t stream); 
+                   cuda_Complex_d* d_K_z_trn, Complex k_x_inc, Complex k_y_inc, Real c_x, Real c_y, Complex ur_er_ref, Complex ur_er_trn,
+                   int Nx_harmonics, int Ny_harmonics, int Q, int PQ, cudaStream_t stream);
 
+// Inline function that computes the square of a complex value
+__host__ __device__ inline cuda_Complex_d cuCsq(cuda_Complex_d z);
+
+// Inline function that computes an unsigned sqrt, it avoids branch cut issues from IEEE 754 signed zero
+__host__ __device__ inline cuda_Complex_d cuUnisgnedSqrt(cuda_Complex_d z);
+
+// Kernel that computes the unique entries of the Wave Vectors
+__global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
+                   cuda_Complex_d* d_K_z_trn, cuda_Complex_d k_x_inc, cuda_Complex_d k_y_inc, cuda_Real_d c_x, cuda_Real_d c_y, cuda_Complex_d ur_er_ref, cuda_Complex_d ur_er_trn,
+                   int Nx_harmonics, int Ny_harmonics, int Q, int PQ);
