@@ -103,6 +103,22 @@ namespace layer
  
     }
 
+    inline std::vector<Complex> stack(const std::vector<std::vector<Complex>>& layers)
+    {
+        size_t total = 0;
+        for (const auto& layer : layers)
+            total += layer.size();
+
+        std::vector<Complex> out;
+        out.reserve(total); // reserve the memory for the total size of all layers
+
+        for (const auto& layer : layers)
+            out.insert(out.end(), layer.begin(), layer.end());
+
+        return out;
+
+    }
+
 }
 
 namespace legacy_layer
@@ -222,22 +238,6 @@ namespace legacy_layer
                 }
             }
         }
-        return out;
-
-    }
-
-    inline std::vector<Complex> stack(const std::vector<std::vector<Complex>>& layers)
-    {
-        size_t total = 0;
-        for (const auto& layer : layers)
-            total += layer.size();
-
-        std::vector<Complex> out;
-        out.reserve(total); // reserve the memory for the total size of all layers
-
-        for (const auto& layer : layers)
-            out.insert(out.end(), layer.begin(), layer.end());
-
         return out;
 
     }
