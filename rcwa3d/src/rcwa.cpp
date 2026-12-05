@@ -119,6 +119,20 @@ void ComputeWaveVectors(const Device& device, const Source& source, const RCWAPa
     Ky = Ky_tilde.reshaped();
     Kz_ref = k_z_ref.reshaped(); // a little bit of inconsistency
     Kz_trn = k_z_trn.reshaped();
+    /*
+    std::cout << "----------------------------------------" << '\n';
+    std::cout << "Kx" <<'\n';
+    std::cout << Kx << '\n';
+    std::cout << "----------------------------------------" << '\n';
+    std::cout << "Ky" <<'\n';
+    std::cout << Ky << '\n';
+    std::cout << "----------------------------------------" << '\n';
+    std::cout << "Kz_ref" <<'\n';
+    std::cout << Kz_ref << '\n';
+    std::cout << "----------------------------------------" << '\n';
+    std::cout << "Kz_trn" <<'\n';
+    std::cout << Kz_trn << '\n';
+    /*
     // NOTE: REMEMBER TO USE THE VECTORS Kx, Ky, Kz_ref AND Kz_trn WITH THE CALL .asDiagonal() (used as diagonal matrices)
 }
 
