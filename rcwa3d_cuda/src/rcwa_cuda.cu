@@ -2,7 +2,7 @@
 
 
 __global__ void BuildLayers(const ShapeDesc* er_desc, const ShapeDesc* ur_desc, const cuda_Complex_d* values,
-                            cuda_Complex_d* er, cuda_Complex_d* ur, int Nx, int Ny, double Lx, double Ly)
+                            cuda_Complex_d* er, cuda_Complex_d* ur, int Nx, int Ny, Real Lx, Real Ly)
 {
     /*
     Function that build all the layers of a device directly into the GPU's memory.
@@ -126,7 +126,8 @@ __global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_d
 }
 
 void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
-                   cuda_Complex_d* d_K_z_trn, cuda_Complex_d d_k_x_inc, cuda_Complex_d d_k_y_inc, int Q, int PQ, cudaStream_t stream)
+                   cuda_Complex_d* d_K_z_trn, Complex k_x_inc, Complex k_y_inc, Real Lx, Real Ly, 
+                   int Q, int PQ, cudaStream_t stream)
 {
     /*
     Function that computes the Wave Vector expansion.
