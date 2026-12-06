@@ -140,7 +140,7 @@ void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d*
     CHECK(cudaGetLastError());
 } 
 
-__host__ __device__ inline cuda_Complex_d cuCsq(cuda_Complex_d z)
+static __device__ inline cuda_Complex_d cuSquare(cuda_Complex_d z)
 {
     /*
     Inline function that computes the square of a complex value.
@@ -148,7 +148,7 @@ __host__ __device__ inline cuda_Complex_d cuCsq(cuda_Complex_d z)
     return make_cuDoubleComplex(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y);
 }
 
-__host__ __device__ inline cuda_Complex_d cuUnsignedSqrt(cuda_Complex_d z)
+static __device__ inline cuda_Complex_d cuUnsignedSqrt(cuda_Complex_d z)
 {
     /*
     Inline function that computes an unsigned sqrt, it avoids branch cut issues from IEEE 754 signed zero.
@@ -179,8 +179,8 @@ __global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cud
         cuda_Complex_d k_y = make_cuDoubleComplex(k_y_inc.x - c_y * (static_cast<cuda_Real_d>(-Ny_harmonics + r)), k_y_inc.y);
         d_K_x[idx] = k_x;
         d_K_y[idx] = k_y;
-        cuda_Complex_d k_x_sqr = cuCsq(k_x);
-        cuda_Complex_d k_y_sqr = cuCsq(k_y);
+        cuda_Complex_d k_x_sqr = cuSquare(k_x);
+        cuda_Complex_d k_y_sqr = cuSquare(k_y);
         cuda_Complex_d k_z_ent = make_cuDoubleComplex(1.0 - k_x_sqr.x - k_y_sqr.x, - k_x_sqr.y - k_y_sqr.y);
         d_K_z[idx] = cuConj(cuUnsignedSqrt(k_z_ent));
         cuda_Complex_d k_z_ref_ent = make_cuDoubleComplex(ur_er_ref.x - k_x_sqr.x - k_y_sqr.x, ur_er_ref.y - k_x_sqr.y - k_y_sqr.y);
