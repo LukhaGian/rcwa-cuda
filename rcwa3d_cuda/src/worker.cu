@@ -52,17 +52,17 @@ static void CheckProblem(const WorkerSizes& sz, const Device& device, const Valu
         ProblemError("value table exceeds the worker's capacity");
     // source -- table no. wavelengths
     if (static_cast<int>(source.lambda0.size()) != table.num_wavelengths)
-        ProblemError("lambda0 rows != number of wavelengths");
+        ProblemError("size of lambda0 != number of wavelengths");
     if (static_cast<int>(source.k0.size()) != table.num_wavelengths)
-        ProblemError("k0 rows != number of wavelengths");
+        ProblemError("size of k0 != number of wavelengths");
     if (static_cast<int>(source.theta.size()) != table.num_wavelengths)
-        ProblemError("theta rows != number of wavelengths");
+        ProblemError("size of theta != number of wavelengths");
     if (static_cast<int>(source.phi.size()) != table.num_wavelengths)
-        ProblemError("phi rows != number of wavelengths");
+        ProblemError("size of phi != number of wavelengths");
     if (static_cast<int>(source.pte.size()) != table.num_wavelengths)
-        ProblemError("pte rows != number of wavelengths");
+        ProblemError("size of pte != number of wavelengths");
     if (static_cast<int>(source.ptm.size()) != table.num_wavelengths)
-        ProblemError("ptm rows != number of wavelengths");
+        ProblemError("size of ptm != number of wavelengths");
     // layer by layer check for shape descriptors for er and ur
     for (int l = 0; l < sz.num_layers; ++l)
     {
