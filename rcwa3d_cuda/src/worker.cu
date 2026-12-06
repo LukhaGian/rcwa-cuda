@@ -134,6 +134,9 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
         CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z), w.wave_vector_bytes));
         CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_ref), w.wave_vector_bytes));
         CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_trn), w.wave_vector_bytes));
+        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_cb), 2 * w.wave_vector_bytes));
+        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_lb), w.wave_vector_bytes));
+        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_ub), w.wave_vector_bytes));
 
     }
     // Device work buffers
@@ -146,6 +149,9 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z), w.wave_vector_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z_ref), w.wave_vector_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z_trn), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_cb), 2 * w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_lb), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_ub), w.wave_vector_bytes));
 
     
     // Problem buffers, by capacity: filled in RunWorker
@@ -229,6 +235,9 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
             CHECK(cudaMemcpyAsync(w.h_K_z, w.d_K_z, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
             CHECK(cudaMemcpyAsync(w.h_K_z_ref, w.d_K_z_ref, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
             CHECK(cudaMemcpyAsync(w.h_K_z_trn, w.d_K_z_trn, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+            CHECK(cudaMemcpyAsync(w.h_V0_cb, w.d_V0_cb, 2 * w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+            CHECK(cudaMemcpyAsync(w.h_V0_lb, w.d_V0_lb, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+            CHECK(cudaMemcpyAsync(w.h_V0_ub, w.d_V0_ub, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
             w.debug_wavelength = i;
         }
         CHECK(cudaStreamSynchronize(w.stream)); // wavelength i is complete
@@ -249,6 +258,9 @@ void DestroyWorker(StreamWorker& w)
     CHECK(cudaFree(w.d_values));
     CHECK(cudaFree(w.d_ur_desc));
     CHECK(cudaFree(w.d_er_desc));
+    CHECK(cudaFree(w.d_V0_ub));
+    CHECK(cudaFree(w.d_V0_lb));
+    CHECK(cudaFree(w.d_V0_cb));
     CHECK(cudaFree(w.d_K_z_trn));
     CHECK(cudaFree(w.d_K_z_ref));
     CHECK(cudaFree(w.d_K_z));
@@ -258,8 +270,16 @@ void DestroyWorker(StreamWorker& w)
     CHECK(cudaFree(w.d_erc));
     CHECK(cudaFree(w.d_ur));
     CHECK(cudaFree(w.d_er));
-    // cudaFreeHost since we are using pinned memory host side
-    CHECK(cudaFreeHost(w.h_urc)); // nullptr is fine
+    // cudaFreeHost since we are using pinned memory host side: nullptr is fine
+    CHECK(cudaFreeHost(w.h_V0_ub));
+    CHECK(cudaFreeHost(w.h_V0_lb));
+    CHECK(cudaFreeHost(w.h_V0_cb));
+    CHECK(cudaFreeHost(w.h_K_z_trn));
+    CHECK(cudaFreeHost(w.h_K_z_ref));
+    CHECK(cudaFreeHost(w.h_K_z));
+    CHECK(cudaFreeHost(w.h_K_y));
+    CHECK(cudaFreeHost(w.h_K_x));
+    CHECK(cudaFreeHost(w.h_urc));
     CHECK(cudaFreeHost(w.h_erc));
     // cuSolver
     CHECK(cusolverDnDestroy(w.solver));
