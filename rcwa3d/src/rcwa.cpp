@@ -132,7 +132,7 @@ void ComputeWaveVectors(const Device& device, const Source& source, const RCWAPa
     std::cout << "----------------------------------------" << '\n';
     std::cout << "Kz_trn" <<'\n';
     std::cout << Kz_trn << '\n';
-    /*
+    */
     // NOTE: REMEMBER TO USE THE VECTORS Kx, Ky, Kz_ref AND Kz_trn WITH THE CALL .asDiagonal() (used as diagonal matrices)
 }
 
