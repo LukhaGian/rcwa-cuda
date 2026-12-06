@@ -218,13 +218,18 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
         Complex k_x_inc = n_inc * sin_theta * cos_phi;
         Complex k_y_inc = n_inc * sin_theta * sin_phi;
         Complex k_z_inc = n_inc * cos_theta;
+        // Wave Vector expansion
         Complex ur_er_ref = std::conj(params.ur_ref) * std::conj(params.er_ref); // to be extended with wavelength-dependent reflection and transmission regions
         Complex ur_er_trn = std::conj(params.ur_trn) * std::conj(params.er_trn);
         WaveVector_cu(w.d_K_x, w.d_K_y, w.d_K_z, w.d_K_z_ref, w.d_K_z_trn, k_x_inc, k_y_inc,
                       source.lambda0[i] / device.Lx, source.lambda0[i] / device.Ly, ur_er_ref, ur_er_trn, 
                       w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
+        // Gap Medium
+        const int GM_blocks = (PQ + 255) / 256;
+        GapMedium<<<GM_blocks, 256, 0, w.stream>>>(w.d_V0_cb, w.d_V0_lb, w.d_V0_ub, w.d_K_x, w.d_K_y, w.d_K_z, PQ);
+        CHECK(cudaGetLastError());
 
-        // WIP: wave vectors, gap medium, layer S-matrices, R/T for wavelength i
+        // WIP: layer S-matrices, R/T for wavelength i
 
         if (w.h_erc != nullptr && i == debug_target)
         {
