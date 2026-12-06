@@ -151,11 +151,12 @@ static __device__ inline cuda_Complex_d cuUnsignedSqrt(cuda_Complex_d z)
 {
     /*
     Inline function that computes an unsigned sqrt, it avoids branch cut issues from IEEE 754 signed zero.
+    Purely real inputs are handled exactly: sqrt(a) for a >= 0, i*sqrt(-a) for a < 0.
     */
+    if (z.y == 0.0)
+        return (z.x >= 0.0) ? make_cuDoubleComplex(sqrt(z.x), 0.0) : make_cuDoubleComplex(0.0, sqrt(-z.x)); //sqrt for double works
     cuda::std::complex<Real> z_v(z.x, z.y);
-    if (z_v.imag() == 0.0)
-        z_v.imag(0.0);
-    z_v = cuda::std::sqrt(z_v);
+    z_v = cuda::std::sqrt(z_v); // sqrt for complex
     return make_cuDoubleComplex(z_v.real(), z_v.imag());
 }
 
