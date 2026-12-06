@@ -191,3 +191,23 @@ __global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cud
     }
 
 }
+
+__global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub, 
+                          cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, int PQ)
+{
+    /*
+    Kernel that computes the eigenmodes of the gap medium. Since this is an homogeneous layer,
+    no convolution matrices are involkved and no eigenvalue problem is set.
+    Matrix V0 is treated as a banded matrix, ("cb" = central band, "lb" = lower band, "up" = upper band)
+    */
+    int idx = blockIdx.x * blockDim.x + threadIdx.x;
+
+    if (idx < PQ)
+    {
+        cuda_Complex_d K_x_ent = d_K_x[idx];
+        cuda_Complex_d K_y_ent = d_K_y[idx];
+        cuda_Complex_d K_z_ent = d_K_z[idx];
+        cuda_Complex_d i_K_z = make_cuDoubleComplex(- K_z_ent.y, K_z_ent.x); // i * (a + ib) = -b + ia
+        
+    }
+}

@@ -100,3 +100,6 @@ void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d*
 __global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
                    cuda_Complex_d* d_K_z_trn, cuda_Complex_d k_x_inc, cuda_Complex_d k_y_inc, cuda_Real_d c_x, cuda_Real_d c_y, cuda_Complex_d ur_er_ref, cuda_Complex_d ur_er_trn,
                    int Nx_harmonics, int Ny_harmonics, int Q, int PQ);
+
+// Kernel that computes the eigenmodes of the Gap Medium
+__global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub, cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, int PQ);
