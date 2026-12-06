@@ -18,7 +18,7 @@ int main()
     #endif
 
     // Wavelength sweep parameters
-    int num_wavelengths = 100;
+    int num_wavelengths = 1;
 
     std::vector<Real> lambda0_v(num_wavelengths, -1.0);
     Real lambda_start = 1.0;
@@ -42,8 +42,8 @@ int main()
     int Nx = 2048; // make sure it's always even
     int Ny = 2048;
 
-    int Nx_harmonics = 5;
-    int Ny_harmonics = 5;
+    int Nx_harmonics = 10;
+    int Ny_harmonics = 10;
 
 
     Real Lx = 1.0; // unit cell dimension along X axis
