@@ -165,6 +165,20 @@ void GapMedium(const Vector& Kx, const Vector& Ky, Matrix& W0, Matrix& V0)
     {
         V0.col(j) = Q.col(j) / lambda(j); // potential division by 0...
     }
+    /*
+    std::cout << "----------------------------------------" << '\n';
+    std::cout << "V0_cb" <<'\n';
+    for (int i = 0; i < block_size; ++i)
+        std::cout << V0(i,i) << '\n';
+    std::cout << "----------------------------------------" << '\n';
+    std::cout << "V0_lb" <<'\n';
+    for (int i = 0; i < block_size; ++i)
+        std::cout << V0(i+block_size,i) << '\n';
+    std::cout << "----------------------------------------" << '\n';
+    std::cout << "V0_ub" <<'\n';
+    for (int i = 0; i < block_size; ++i)
+        std::cout << V0(i,i+block_size) << '\n';
+    */
 }
 
 
