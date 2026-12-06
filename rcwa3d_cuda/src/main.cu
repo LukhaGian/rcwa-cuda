@@ -48,8 +48,8 @@ int main()
     int Nx = 2048; // make sure it's always even
     int Ny = 2048;
 
-    int Nx_harmonics = 5;
-    int Ny_harmonics = 5;
+    int Nx_harmonics = 10;
+    int Ny_harmonics = 10;
 
     int P = 2 * Nx_harmonics + 1; // total number of harmonics along x axis
     int Q = 2 * Ny_harmonics + 1; // total number of harmonics along y axis
@@ -181,6 +181,7 @@ int main()
                 std::cout << urc[i] << '\n';
             */
             // Wave vector expansion results
+            /*
             const auto* K_x = reinterpret_cast<const Complex*>(w.h_K_x);
             const auto* K_y = reinterpret_cast<const Complex*>(w.h_K_y);
             const auto* K_z = reinterpret_cast<const Complex*>(w.h_K_z);
@@ -206,6 +207,23 @@ int main()
             std::cout << "K_z_trn" << '\n';
             for (int i = 0; i < PQ; ++i)
                 std::cout<< K_z_trn[i] << '\n';
+            */
+            // Gap Medium results
+            const auto* V0_cb = reinterpret_cast<const Complex*>(w.h_V0_cb);
+            const auto* V0_lb = reinterpret_cast<const Complex*>(w.h_V0_lb);
+            const auto* V0_ub = reinterpret_cast<const Complex*>(w.h_V0_ub);
+            std::cout << "----------------------------------------" << '\n';
+            std::cout << "V0_cb" << '\n';
+            for (int i = 0; i < 2*PQ; ++i)
+                std::cout<< V0_cb[i] << '\n';
+            std::cout << "----------------------------------------" << '\n';
+            std::cout << "V0_lb" << '\n';
+            for (int i = 0; i < PQ; ++i)
+                std::cout<< V0_lb[i] << '\n';
+            std::cout << "----------------------------------------" << '\n';
+            std::cout << "V0_ub" << '\n';
+            for (int i = 0; i < PQ; ++i)
+                std::cout<< V0_ub[i] << '\n';
         }
     }
 
