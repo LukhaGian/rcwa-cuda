@@ -168,7 +168,7 @@ void GapMedium(const Vector& Kx, const Vector& Ky, Matrix& W0, Matrix& V0)
     /*
     std::cout << "----------------------------------------" << '\n';
     std::cout << "V0_cb" <<'\n';
-    for (int i = 0; i < block_size; ++i)
+    for (int i = 0; i < V0.cols(); ++i)
         std::cout << V0(i,i) << '\n';
     std::cout << "----------------------------------------" << '\n';
     std::cout << "V0_lb" <<'\n';
