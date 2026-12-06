@@ -198,7 +198,7 @@ __global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda
     /*
     Kernel that computes the eigenmodes of the gap medium. Since this is an homogeneous layer,
     no convolution matrices are involkved and no eigenvalue problem is set.
-    Matrix V0 is treated as a banded matrix, ("cb" = central band, "lb" = lower band, "up" = upper band)
+    Matrix V0 is treated as a banded matrix, ("cb" = central band, "lb" = lower band, "up" = upper band).
     */
     int idx = blockIdx.x * blockDim.x + threadIdx.x;
 
@@ -208,6 +208,12 @@ __global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda
         cuda_Complex_d K_y_ent = d_K_y[idx];
         cuda_Complex_d K_z_ent = d_K_z[idx];
         cuda_Complex_d i_K_z = make_cuDoubleComplex(- K_z_ent.y, K_z_ent.x); // i * (a + ib) = -b + ia
-        
+        cuda_Real_d sqr_mod = i_K_z.x * i_K_z.x + i_K_z.y * i_K_z.y;
+        cuda_Complex_d inv_i_K_z = make_cuDoubleComplex(i_K_z.x / sqr_mod, - i_K_z.y / sqr_mod); // 1/(c + id) = (c - id)/(c^2 + d^2)
+        cuda_Complex_d cb_val = cuCmul(cuCmul(K_x_ent, K_y_ent), inv_i_K_z);
+        d_V0_cb[idx] = cb_val;
+        d_V0_cb[idx+PQ] = make_cuDoubleComplex(- cb_val.x, - cb_val.y);
+        d_V0_lb[idx] = cuCmul(cuCsub(cuSquare(K_y_ent), make_cuDoubleComplex(1.0, 0.0)), inv_i_K_z);
+        d_V0_ub[idx] = cuCmul(cuCsub(make_cuDoubleComplex(1.0, 0.0), cuSquare(K_x_ent)), inv_i_K_z);
     }
 }
