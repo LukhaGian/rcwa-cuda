@@ -52,17 +52,17 @@ static void CheckProblem(const WorkerSizes& sz, const Device& device, const Valu
         ProblemError("value table exceeds the worker's capacity");
     // source -- table no. wavelengths
     if (static_cast<int>(source.lambda0.size()) != table.num_wavelengths)
-        ProblemError("value table rows != number of wavelengths");
+        ProblemError("lambda0 rows != number of wavelengths");
     if (static_cast<int>(source.k0.size()) != table.num_wavelengths)
-        ProblemError("value table rows != number of wavelengths");
+        ProblemError("k0 rows != number of wavelengths");
     if (static_cast<int>(source.theta.size()) != table.num_wavelengths)
-        ProblemError("value table rows != number of wavelengths");
+        ProblemError("theta rows != number of wavelengths");
     if (static_cast<int>(source.phi.size()) != table.num_wavelengths)
-        ProblemError("value table rows != number of wavelengths");
+        ProblemError("phi rows != number of wavelengths");
     if (static_cast<int>(source.pte.size()) != table.num_wavelengths)
-        ProblemError("value table rows != number of wavelengths");
+        ProblemError("pte rows != number of wavelengths");
     if (static_cast<int>(source.ptm.size()) != table.num_wavelengths)
-        ProblemError("value table rows != number of wavelengths");
+        ProblemError("ptm rows != number of wavelengths");
     // layer by layer check for shape descriptors for er and ur
     for (int l = 0; l < sz.num_layers; ++l)
     {
@@ -151,15 +151,9 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     // Problem buffers, by capacity: filled in RunWorker
     const size_t desc_bytes = sizeof(ShapeDesc) * num_layers;
     const size_t values_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(sizes.max_values) * sizes.max_wavelengths;
-    const size_t source_bytes = sizeof(cuda_Real_d) * static_cast<size_t>(sizes.max_wavelengths);
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_er_desc), desc_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ur_desc), desc_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_values), values_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_lambda0), source_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_theta), source_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_phi), source_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_pte), source_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ptm), source_bytes));
 }
 
 
@@ -177,18 +171,11 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
     // Load the problem: a few KB, pageable is ok
     const size_t desc_bytes = sizeof(ShapeDesc) * w.sizes.num_layers;
     const size_t values_bytes = sizeof(Complex) * table.values.size(); // upload the current table, not the max capacity
-    const size_t source_bytes = sizeof(cuda_Real_d) * static_cast<size_t>(source.lambda0.size()); // upload the source
     // descriptors
     CHECK(cudaMemcpyAsync(w.d_er_desc, device.er_desc.data(), desc_bytes, cudaMemcpyHostToDevice, w.stream));
     CHECK(cudaMemcpyAsync(w.d_ur_desc, device.ur_desc.data(), desc_bytes, cudaMemcpyHostToDevice, w.stream));
     // values
     CHECK(cudaMemcpyAsync(w.d_values, table.values.data(), values_bytes, cudaMemcpyHostToDevice, w.stream));
-    // source
-    CHECK(cudaMemcpyAsync(w.d_lambda0, source.lambda0.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
-    CHECK(cudaMemcpyAsync(w.d_theta, source.theta.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
-    CHECK(cudaMemcpyAsync(w.d_phi, source.phi.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
-    CHECK(cudaMemcpyAsync(w.d_pte, source.pte.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
-    CHECK(cudaMemcpyAsync(w.d_ptm, source.ptm.data(), source_bytes, cudaMemcpyHostToDevice, w.stream));
     // sync stream
     CHECK(cudaStreamSynchronize(w.stream)); // the caller may change the host vectors after the run --> sync
     
@@ -259,11 +246,6 @@ void DestroyWorker(StreamWorker& w)
 
     CHECK(cudaSetDevice(w.gpu));
     CHECK(cudaStreamSynchronize(w.stream)); // nothing may still be using the buffers
-    CHECK(cudaFree(w.d_ptm));
-    CHECK(cudaFree(w.d_pte));
-    CHECK(cudaFree(w.d_phi));
-    CHECK(cudaFree(w.d_theta));
-    CHECK(cudaFree(w.d_lambda0));
     CHECK(cudaFree(w.d_values));
     CHECK(cudaFree(w.d_ur_desc));
     CHECK(cudaFree(w.d_er_desc));
