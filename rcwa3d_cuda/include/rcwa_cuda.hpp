@@ -15,6 +15,15 @@ using cuda_Complex_d = cuDoubleComplex; // == cufftDoubleComplex (cuFFT Z2Z)
 static_assert(sizeof(Complex) == sizeof(cuda_Complex_d), "Complex and cuda_Complex_d must have the same size"); // explicit check, safe
 using cuda_Real_d = cufftDoubleReal; // cuFFT Real
 
+inline cuda_Complex_d ToCuda(Complex z) // in header since it can be fully visible in every .cu/.cpp file that calls it 
+{
+    /*
+    Function that converts a host complex value to the CUDA type by value: 
+    no reinterpretation of memory, so no alignment or aliasing issues.
+    */
+    return make_cuDoubleComplex(z.real(), z.imag());
+}
+
 // struct that defines the Device properties
 struct Device 
 {
