@@ -50,6 +50,10 @@ struct StreamWorker
     cuda_Complex_d* h_V0_cb{}; // testing only: nullptr unless debug flag
     cuda_Complex_d* h_V0_lb{}; // testing only: nullptr unless debug flag
     cuda_Complex_d* h_V0_ub{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_S11_acc{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_S21_acc{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_S11_layer{}; // testing only: nullptr unless debug flag
+    cuda_Complex_d* h_S12_layer{}; // testing only: nullptr unless debug flag
     int debug_wavelength{-1}; // testing only: index of the wavelength stored in h_erc/h_urc, -1 = none
     // device work buffers
     cuda_Complex_d* d_er{};
@@ -64,6 +68,10 @@ struct StreamWorker
     cuda_Complex_d* d_V0_cb{}; // main bandwidth diagonal of banded V0 matrix
     cuda_Complex_d* d_V0_lb{}; // lower bandwidth diagonal of banded V0 matrix
     cuda_Complex_d* d_V0_ub{}; // upper bandwidth diagonal of banded V0 matrix
+    cuda_Complex_d* d_S11_acc{}; // S11 accumulated S-matrix
+    cuda_Complex_d* d_S21_acc{}; // S21 accumulated S-matrix
+    cuda_Complex_d* d_S11_layer{}; // S11 S-matrix per layer
+    cuda_Complex_d* d_S12_layer{}; // S12 S-matrix per layer
     // shape descriptors in device, allocated by capacity in InitWorker, filled by RunWorker
     ShapeDesc* d_er_desc{};
     ShapeDesc* d_ur_desc{};
