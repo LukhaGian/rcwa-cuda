@@ -132,11 +132,12 @@ void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d*
     /*
     Function that computes the Wave Vector expansions for Kx, Ky, Kz, Kz_ref and Kz_trn.
     */
-    WaveVectorComp<<<1, 256, 0, stream>>>(d_K_x, d_K_y, d_K_z, d_K_z_ref, d_K_z_trn,
-                                         *reinterpret_cast<cuda_Complex_d*>(&k_x_inc), *reinterpret_cast<cuda_Complex_d*>(&k_y_inc),
-                                         *reinterpret_cast<cuda_Real_d*>(&c_x), *reinterpret_cast<cuda_Real_d*>(&c_y),
-                                         *reinterpret_cast<cuda_Complex_d*>(&ur_er_ref), *reinterpret_cast<cuda_Complex_d*>(&ur_er_trn),
-                                         Nx_harmonics, Ny_harmonics, Q, PQ);
+    const int blocks = (PQ + 255) / 256;
+    WaveVectorComp<<<blocks, 256, 0, stream>>>(d_K_x, d_K_y, d_K_z, d_K_z_ref, d_K_z_trn,
+                                            *reinterpret_cast<cuda_Complex_d*>(&k_x_inc), *reinterpret_cast<cuda_Complex_d*>(&k_y_inc),
+                                            c_x, c_y,
+                                            *reinterpret_cast<cuda_Complex_d*>(&ur_er_ref), *reinterpret_cast<cuda_Complex_d*>(&ur_er_trn),
+                                            Nx_harmonics, Ny_harmonics, Q, PQ);
     CHECK(cudaGetLastError());
 } 
 

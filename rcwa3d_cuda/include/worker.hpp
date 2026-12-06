@@ -63,12 +63,6 @@ struct StreamWorker
     ShapeDesc* d_ur_desc{};
     // source values in source, allocated by capacity in InitWorker, filled by RunWorker
     cuda_Complex_d* d_values{}; // whole value table, row i = wavelength i
-    cuda_Real_d* d_lambda0{}; // all lambdas
-    cuda_Real_d* d_k0{}; // all wave numbers in vacuum
-    cuda_Real_d* d_theta{}; // all polar angles
-    cuda_Real_d* d_phi{}; // all azimuthal angles
-    cuda_Real_d* d_pte{}; // all TE pol
-    cuda_Real_d* d_ptm{}; // all TM pol
     // loaded table
     int num_values{}; // no. columns of the loaded table (current when calling RunWorker, <= sizes.max_values), row stride of d_val
     int num_wavelengths{}; // no. rows of the loaded table (current when calling RunWorker, <= sizes.max_wavelengths))
