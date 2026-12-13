@@ -39,6 +39,7 @@ struct StreamWorker
     size_t fft_bytes{}; // Nx * Ny * num_layers cuda_Complex_d values
     size_t convMat_bytes{}; // PQ * PQ * num_layers cuda_Complex_d values
     size_t wave_vector_bytes{}; // PQ cuda_Complex_d values
+    size_t S_block_bytes{}; // 2PQ * 2PQ cuda_Complex_d values (one S-matrix block)
     // pinned host buffers
     cuda_Complex_d* h_erc{}; // testing only: nullptr unless debug flag
     cuda_Complex_d* h_urc{}; // testing only: nullptr unless debug flag
@@ -54,7 +55,7 @@ struct StreamWorker
     cuda_Complex_d* h_S21_acc{}; // testing only: nullptr unless debug flag
     cuda_Complex_d* h_S11_layer{}; // testing only: nullptr unless debug flag
     cuda_Complex_d* h_S12_layer{}; // testing only: nullptr unless debug flag
-    int debug_wavelength{-1}; // testing only: index of the wavelength stored in h_erc/h_urc, -1 = none
+    int debug_wavelength{-1}; // index of the wavelength stored in the h_* debug buffers
     // device work buffers
     cuda_Complex_d* d_er{};
     cuda_Complex_d* d_ur{};
