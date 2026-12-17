@@ -79,6 +79,28 @@ static void CheckProblem(const WorkerSizes& sz, const Device& device, const Valu
     }
 }
 
+static void DebugCopy(StreamWorker& w)
+{
+    /*
+    Function that makes the host copies for debugging.
+    Debug buffers must be allocated.
+    */
+    CHECK(cudaMemcpyAsync(w.h_erc, w.d_erc, w.convMat_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_urc, w.d_urc, w.convMat_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_K_x, w.d_K_x, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_K_y, w.d_K_y, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_K_z, w.d_K_z, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_K_z_ref, w.d_K_z_ref, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_K_z_trn, w.d_K_z_trn, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_V0_cb, w.d_V0_cb, 2 * w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_V0_lb, w.d_V0_lb, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_V0_ub, w.d_V0_ub, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_S11_acc, w.d_S11_acc, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_S21_acc, w.d_S21_acc, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_S11_layer, w.d_S11_layer, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
+    CHECK(cudaMemcpyAsync(w.h_S12_layer, w.d_S12_layer, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
+}
+
 
 void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
 {
@@ -92,6 +114,8 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     w.sizes = sizes;
     // Set the GPU
     w.gpu = gpu;
+    // Set the debug flag
+    w.debug = debug;
     // Set device
     CHECK(cudaSetDevice(w.gpu));
     // Create a non-blocking stream wrt legacy default stream
@@ -126,7 +150,7 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     CHECK(cusolverDnCreate(&w.solver));
     CHECK(cusolverDnSetStream(w.solver, w.stream));
 
-    if (debug)
+    if (w.debug)
     {
         CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_erc), w.convMat_bytes));
         CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_urc), w.convMat_bytes));
@@ -236,22 +260,9 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
 
         // WIP: layer S-matrices, R/T for wavelength i
 
-        if (w.h_erc != nullptr && i == debug_target)
+        if (w.debug && i == debug_target)
         {
-            CHECK(cudaMemcpyAsync(w.h_erc, w.d_erc, w.convMat_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_urc, w.d_urc, w.convMat_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_K_x, w.d_K_x, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_K_y, w.d_K_y, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_K_z, w.d_K_z, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_K_z_ref, w.d_K_z_ref, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_K_z_trn, w.d_K_z_trn, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_V0_cb, w.d_V0_cb, 2 * w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_V0_lb, w.d_V0_lb, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_V0_ub, w.d_V0_ub, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_S11_acc, w.d_S11_acc, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_S21_acc, w.d_S21_acc, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_S11_layer, w.d_S11_layer, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
-            CHECK(cudaMemcpyAsync(w.h_S12_layer, w.d_S12_layer, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
+            DebugCopy(w);
             w.debug_wavelength = i;
         }
         CHECK(cudaStreamSynchronize(w.stream)); // wavelength i is complete

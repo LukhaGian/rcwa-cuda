@@ -31,6 +31,7 @@ struct StreamWorker
     WorkerSizes sizes{}; // set in InitWorker, fixed for the worker's lifetime
     int gpu{}; // worker's assigned GPU
     int num_solved{0}; // no. of wavelengths solved by the worker
+    bool debug{false}; // debug flag. true: InitWorker allocates the h_* debug buffers and RunWorker may fill them
     cudaStream_t stream{};
     cufftHandle plan{}; // bound to stream in InitWorker
     cublasHandle_t blas{}; // bound to stream in InitWorker
