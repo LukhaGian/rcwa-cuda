@@ -232,9 +232,7 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
                       source.lambda0[i] / device.Lx, source.lambda0[i] / device.Ly, ur_er_ref, ur_er_trn, 
                       w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
         // Gap Medium
-        const int GM_blocks = (PQ + 255) / 256;
-        GapMedium<<<GM_blocks, 256, 0, w.stream>>>(w.d_V0_cb, w.d_V0_lb, w.d_V0_ub, w.d_K_x, w.d_K_y, w.d_K_z, PQ);
-        CHECK(cudaGetLastError());
+        GapMedium_cu(w.d_V0_cb, w.d_V0_lb, w.d_V0_ub, w.d_K_x, w.d_K_y, w.d_K_z, PQ, w.stream);
 
         // WIP: layer S-matrices, R/T for wavelength i
 

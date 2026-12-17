@@ -139,6 +139,17 @@ void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d*
     CHECK(cudaGetLastError());
 } 
 
+void GapMedium_cu(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub,
+                  cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, int PQ, cudaStream_t stream)
+{
+    /*
+    Function that computes the eigenmodes of the Gap Medium. 
+    */
+    const int GM_blocks = (PQ + 255) / 256;
+    GapMedium<<<GM_blocks, 256, 0, stream>>>(d_V0_cb, d_V0_lb, d_V0_ub, d_K_x, d_K_y, d_K_z, PQ);
+    CHECK(cudaGetLastError());
+}
+
 static __device__ inline cuda_Complex_d cuSquare(cuda_Complex_d z)
 {
     /*
