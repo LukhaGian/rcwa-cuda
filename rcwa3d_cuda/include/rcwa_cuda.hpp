@@ -77,7 +77,11 @@ struct RCWAParams
 };
 
 
-// Build layers
+// Function that builds a complete device in device memory
+void BuildLayers_cu(const ShapeDesc* d_er_desc, const ShapeDesc* d_ur_desc, const cuda_Complex_d* d_values,
+                    cuda_Complex_d* d_er, cuda_Complex_d* d_ur, int Nx, int Ny, int num_layers, Real Lx, Real Ly, cudaStream_t stream);
+
+// Kernel that actively builds the layers of a device in device memory
 __global__ void BuildLayers(const ShapeDesc* er_desc, const ShapeDesc* ur_desc, const cuda_Complex_d* values,
                             cuda_Complex_d* er, cuda_Complex_d* ur, int Nx, int Ny, Real Lx, Real Ly);
 
@@ -86,10 +90,10 @@ void convMat_cu(cufftHandle& plan, cuda_Complex_d* d_er_ptr, cuda_Complex_d* d_u
                 cuda_Complex_d* d_urc_ptr, int Nx, int Ny, int num_layers, int Nx_harmonics, int Ny_harmonics, int Q, int PQ, cudaStream_t stream);
 
 // Kernel that defines the normalization for the FFT data and swaps opposite FFT quadrants for each layer
-__global__ void NormalizeQuadShiftFFT(cuda_Complex_d* data, int Nx, int Ny, int num_layers);
+__global__ void NormalizeQuadShiftFFT(cuda_Complex_d* data, int Nx, int Ny);
 
 // Kernel that assembles the convolution matrix
-__global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_data, int Nx, int Ny, int num_layers, int Nx_harmonics, int Ny_harmonics, int Q, int PQ);
+__global__ void convMatAssembly(const cuda_Complex_d* fft_data, cuda_Complex_d* conv_data, int Nx, int Ny, int Nx_harmonics, int Ny_harmonics, int Q, int PQ);
 
 // Function that computes the Wave Vector expansion
 void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
@@ -98,7 +102,7 @@ void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d*
 
 // Function that computes the Gap Medium
 void GapMedium_cu(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub,
-                  cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, int PQ, cudaStream_t stream);
+                  const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z, int PQ, cudaStream_t stream);
 
 // Kernel that computes the unique entries of the Wave Vectors
 __global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
@@ -106,4 +110,4 @@ __global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cud
                    int Nx_harmonics, int Ny_harmonics, int Q, int PQ);
 
 // Kernel that computes the eigenmodes of the Gap Medium
-__global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub, cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, int PQ);
+__global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub, const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z, int PQ);

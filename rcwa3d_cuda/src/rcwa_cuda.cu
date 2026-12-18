@@ -1,11 +1,23 @@
 #include "rcwa_cuda.hpp"
 
 
+void BuildLayers_cu(const ShapeDesc* d_er_desc, const ShapeDesc* d_ur_desc, const cuda_Complex_d* d_values,
+                    cuda_Complex_d* d_er, cuda_Complex_d* d_ur, int Nx, int Ny, int num_layers, Real Lx, Real Ly, cudaStream_t stream)
+{
+    /*
+    Function that builds a device in device memory (GPU).
+    */
+    const int threads = 256;
+    const dim3 grid((Nx * Ny + threads - 1) / threads, num_layers); // x: pixels in a layer, y: layer
+    BuildLayers<<<grid, threads, 0, stream>>>(d_er_desc, d_ur_desc, d_values, d_er, d_ur, Nx, Ny, Lx, Ly);
+    CHECK(cudaGetLastError());
+}
+
 __global__ void BuildLayers(const ShapeDesc* er_desc, const ShapeDesc* ur_desc, const cuda_Complex_d* values,
                             cuda_Complex_d* er, cuda_Complex_d* ur, int Nx, int Ny, Real Lx, Real Ly)
 {
     /*
-    Function that build all the layers of a device directly into the GPU's memory.
+    Kernel that builds all the layers of a device directly into the GPU's memory.
     */
     
     const int layer = blockIdx.y; // one grid row per layer: no 64-bit index needed
@@ -19,7 +31,6 @@ __global__ void BuildLayers(const ShapeDesc* er_desc, const ShapeDesc* ur_desc, 
     const ShapeDesc u = ur_desc[layer];
     er[offset] = values[InsideShape(e, ix, iy, Nx, Ny, Lx, Ly) ? e.value_in : e.value_out];
     ur[offset] = values[InsideShape(u, ix, iy, Nx, Ny, Lx, Ly) ? u.value_in : u.value_out];
-
 }
 
 
@@ -34,94 +45,93 @@ void convMat_cu(cufftHandle& plan, cuda_Complex_d* d_er_ptr, cuda_Complex_d* d_u
     */
 
 
-    int thread_per_block = 256;
-    int shift_blocks = ((Nx / 2) * (Ny / 2) * num_layers + thread_per_block - 1) / thread_per_block;
-    int conv_blocks = (num_layers * PQ * PQ + thread_per_block - 1) / thread_per_block; // check what can be more optimal
+    const int threads = 256;
+    const dim3 shift_grid(((Nx / 2) * (Ny / 2) + threads - 1) / threads, num_layers); // x : one quadrant, y : layer
+    const dim3 conv_grid((PQ * PQ + threads -1) / threads, num_layers); // x : one matrix, y : layer
 
     CHECK(cufftExecZ2Z(plan, d_er_ptr, d_er_ptr, CUFFT_FORWARD));
-    NormalizeQuadShiftFFT<<<shift_blocks, thread_per_block, 0, stream>>>(d_er_ptr, Nx, Ny, num_layers); // 256 threads, 32 threads per warp --> 8 warps per block
+    NormalizeQuadShiftFFT<<<shift_grid, threads, 0, stream>>>(d_er_ptr, Nx, Ny);
     CHECK(cudaGetLastError());
-    convMatAssembly<<<conv_blocks, thread_per_block, 0, stream>>>(d_er_ptr, d_erc_ptr, Nx, Ny, num_layers, Nx_harmonics, Ny_harmonics, Q, PQ);
+    convMatAssembly<<<conv_grid, threads, 0, stream>>>(d_er_ptr, d_erc_ptr, Nx, Ny, Nx_harmonics, Ny_harmonics, Q, PQ);
     CHECK(cudaGetLastError());
     CHECK(cufftExecZ2Z(plan, d_ur_ptr, d_ur_ptr, CUFFT_FORWARD));
-    NormalizeQuadShiftFFT<<<shift_blocks, thread_per_block, 0, stream>>>(d_ur_ptr, Nx, Ny, num_layers);
+    NormalizeQuadShiftFFT<<<shift_grid, threads, 0, stream>>>(d_ur_ptr, Nx, Ny);
     CHECK(cudaGetLastError());
-    convMatAssembly<<<conv_blocks, thread_per_block, 0, stream>>>(d_ur_ptr, d_urc_ptr, Nx, Ny, num_layers, Nx_harmonics, Ny_harmonics, Q, PQ);
+    convMatAssembly<<<conv_grid, threads, 0, stream>>>(d_ur_ptr, d_urc_ptr, Nx, Ny, Nx_harmonics, Ny_harmonics, Q, PQ);
     CHECK(cudaGetLastError());
-
 }
 
 
-__global__ void NormalizeQuadShiftFFT(cuda_Complex_d* data, int Nx, int Ny, int num_layers)
+__global__ void NormalizeQuadShiftFFT(cuda_Complex_d* data, int Nx, int Ny)
 {
     /*
     Kernel that defines the normalization for the FFT data and swaps opposite FFT quadrants for each layer.
     NOTE: kernel logic follows row major layout, as cuFFT's standard.
     Memory coalescing should be acheived by keeping warps within rows (if Nx/2 is a multiple of warp size)
+    grid.y = layer, idx is the position within one quadrant of that layer.
     */
 
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    int half_Nx = Nx / 2;
-    int half_Ny = Ny / 2;
-    int elements_per_layer = half_Nx * half_Ny;
-    int total_elements = elements_per_layer * num_layers;
-    cuda_Real_d scale = 1.0 / static_cast<cuda_Real_d>(Nx * Ny); // Normalization factor for FFT
+    const int idx = blockIdx.x * blockDim.x + threadIdx.x; // within one quadrant: < half_Nx * half_Ny
+    const int layer = blockIdx.y; // one grid row per layer
+    const int half_Nx = Nx / 2;
+    const int half_Ny = Ny / 2;
+    cuda_Real_d scale = 1.0 / (static_cast<cuda_Real_d>(Nx) * Ny); // Normalization factor for FFT
 
-    if (idx < total_elements)
+    if (idx < half_Nx * half_Ny)
     {
-        // Mapping (row-major): idx = layer * (half_Nx * half_Ny) + half_Nx * y + x
-        int x = idx % half_Nx;
-        int y = (idx / half_Nx) % half_Ny;
-        int layer = idx / elements_per_layer;
-        int layer_offset = layer * Nx * Ny;
+        // Mapping (row-major): idx = half_Nx * y + x
+        const int x = idx % half_Nx;
+        const int y = idx / half_Nx;
+        const size_t layer_offset = static_cast<size_t>(layer) * Nx * Ny; // 64-bit jump to the layer
 
-        int q1 = layer_offset + y * Nx + x; // first quadrant location in row major layout
-        int q2 = layer_offset + y * Nx + x + half_Nx; // second quadrant location in row major layout
-        int q3 = layer_offset + (y + half_Ny) * Nx + x; // third quadrant location in row major layout
-        int q4 = layer_offset + (y + half_Ny) * Nx + x + half_Nx; // fourth quadrant location in row major layout
+        const size_t q1 = static_cast<size_t>(y * Nx + x); // first quadrant location in row major layout
+        const size_t q2 = static_cast<size_t>(q1 + half_Nx); // second quadrant location in row major layout
+        const size_t q3 = static_cast<size_t>((y + half_Ny) * Nx + x); // third quadrant location in row major layout
+        const size_t q4 = static_cast<size_t>(q3 + half_Nx); // fourth quadrant location in row major layout
 
         // swap the quadrants and adjust scaling
-        cuda_Complex_d a = data[q1];
-        cuda_Complex_d b = data[q4];
-        data[q1] = make_cuDoubleComplex(b.x * scale, b.y * scale);
-        data[q4] = make_cuDoubleComplex(a.x * scale, a.y * scale);
-        a = data[q2];
-        b = data[q3];
-        data[q2] = make_cuDoubleComplex(b.x * scale, b.y * scale);
-        data[q3] = make_cuDoubleComplex(a.x * scale, a.y * scale);
+        cuda_Complex_d a = data[q1 + layer_offset];
+        cuda_Complex_d b = data[q4 + layer_offset];
+        data[q1 + layer_offset] = make_cuDoubleComplex(b.x * scale, b.y * scale);
+        data[q4 + layer_offset] = make_cuDoubleComplex(a.x * scale, a.y * scale);
+        a = data[q2 + layer_offset];
+        b = data[q3 + layer_offset];
+        data[q2 + layer_offset] = make_cuDoubleComplex(b.x * scale, b.y * scale);
+        data[q3 + layer_offset] = make_cuDoubleComplex(a.x * scale, a.y * scale);
     }
 }
 
-__global__ void convMatAssembly(cuda_Complex_d* fft_data, cuda_Complex_d* conv_data, int Nx, int Ny, int num_layers, int Nx_harmonics, int Ny_harmonics, int Q, int PQ)
+__global__ void convMatAssembly(const cuda_Complex_d* fft_data, cuda_Complex_d* conv_data, int Nx, int Ny, int Nx_harmonics, int Ny_harmonics, int Q, int PQ)
 {
 
     /*
     Kernel that assembles the convolution matrix from the fft data.
+    grid.y = layer, out_idx is the position within one PQ x PQ matrix.
     */
-    int out_idx = blockIdx.x * blockDim.x + threadIdx.x;
-    int total = PQ * PQ * num_layers;
+    const int out_idx = blockIdx.x * blockDim.x + threadIdx.x; // within one layer: < PQ * PQ
+    const int layer = blockIdx.y;
 
-    if (out_idx < total) 
+    if (out_idx < PQ * PQ) 
     {
-        int layer = out_idx / (PQ * PQ);
-        int within_layer = out_idx % (PQ * PQ);
-
         // conv_data is column-major: m varies fastest --> cast to column-major indexing for cuBLAS/cuSOLVER calls
-        int n = within_layer / PQ;
-        int m = within_layer % PQ;
+        const int n = out_idx / PQ;
+        const int m = out_idx % PQ;
 
-        int px_m = m / Q - Nx_harmonics;
-        int py_m = m % Q - Ny_harmonics;
-        int px_n = n / Q - Nx_harmonics;
-        int py_n = n % Q - Ny_harmonics;
+        const int px_m = m / Q - Nx_harmonics;
+        const int py_m = m % Q - Ny_harmonics;
+        const int px_n = n / Q - Nx_harmonics;
+        const int py_n = n % Q - Ny_harmonics;
 
-        int kx = (Nx / 2) + px_m - px_n;
-        int ky = (Ny / 2) + py_m - py_n;
+        const int kx = (Nx / 2) + px_m - px_n;
+        const int ky = (Ny / 2) + py_m - py_n;
+
+        const size_t in_offset = static_cast<size_t>(layer) * Nx * Ny; // layer start in the fft data
+        const size_t out_offset = static_cast<size_t>(layer) * PQ * PQ; // layer start in erc/urc
 
         if (kx >= 0 && kx < Nx && ky >= 0 && ky < Ny) 
-            conv_data[out_idx] = fft_data[layer * Nx * Ny + ky * Nx + kx];
+            conv_data[out_idx + out_offset] = fft_data[in_offset + ky * Nx + kx];
         else
-            conv_data[out_idx] = make_cuDoubleComplex(0.0, 0.0);
+            conv_data[out_idx + out_offset] = make_cuDoubleComplex(0.0, 0.0);
     }
 }
 
@@ -140,7 +150,7 @@ void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d*
 } 
 
 void GapMedium_cu(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub,
-                  cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, int PQ, cudaStream_t stream)
+                  const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z, int PQ, cudaStream_t stream)
 {
     /*
     Function that computes the eigenmodes of the Gap Medium. 
@@ -204,7 +214,7 @@ __global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cud
 }
 
 __global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub, 
-                          cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, int PQ)
+                          const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z, int PQ)
 {
     /*
     Kernel that computes the eigenmodes of the gap medium. Since this is an homogeneous layer,

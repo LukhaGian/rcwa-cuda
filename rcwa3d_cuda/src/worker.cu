@@ -79,6 +79,27 @@ static void CheckProblem(const WorkerSizes& sz, const Device& device, const Valu
     }
 }
 
+static void MallocHostDebug(StreamWorker& w)
+{
+    /*
+    Function that allocates debug buffers on host side.
+    */
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_erc), w.convMat_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_urc), w.convMat_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_x), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_y), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_ref), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_trn), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_cb), 2 * w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_lb), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_ub), w.wave_vector_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S11_acc), w.S_block_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S21_acc), w.S_block_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S11_layer), w.S_block_bytes));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S12_layer), w.S_block_bytes));
+}
+
 static void DebugCopy(StreamWorker& w)
 {
     /*
@@ -99,6 +120,96 @@ static void DebugCopy(StreamWorker& w)
     CHECK(cudaMemcpyAsync(w.h_S21_acc, w.d_S21_acc, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
     CHECK(cudaMemcpyAsync(w.h_S11_layer, w.d_S11_layer, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
     CHECK(cudaMemcpyAsync(w.h_S12_layer, w.d_S12_layer, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
+}
+
+static void FreeHostDebug(StreamWorker& w)
+{
+    /*
+    Function that frees debug buffers on host side.
+    cudaFreeHost since we are using pinned memory host side: nullptr is fine.
+    */
+    CHECK(cudaFreeHost(w.h_S11_acc));
+    CHECK(cudaFreeHost(w.h_S21_acc));
+    CHECK(cudaFreeHost(w.h_S11_layer));
+    CHECK(cudaFreeHost(w.h_S12_layer));
+    CHECK(cudaFreeHost(w.h_V0_ub));
+    CHECK(cudaFreeHost(w.h_V0_lb));
+    CHECK(cudaFreeHost(w.h_V0_cb));
+    CHECK(cudaFreeHost(w.h_K_z_trn));
+    CHECK(cudaFreeHost(w.h_K_z_ref));
+    CHECK(cudaFreeHost(w.h_K_z));
+    CHECK(cudaFreeHost(w.h_K_y));
+    CHECK(cudaFreeHost(w.h_K_x));
+    CHECK(cudaFreeHost(w.h_urc));
+    CHECK(cudaFreeHost(w.h_erc));
+}
+
+static void MallocDeviceWork(StreamWorker& w)
+{
+    /*
+    Function that allocates the working buffers in device.
+    */
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_er), w.fft_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ur), w.fft_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_erc), w.convMat_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_urc), w.convMat_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_x), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_y), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z_ref), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z_trn), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_cb), 2 * w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_lb), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_ub), w.wave_vector_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S11_acc), w.S_block_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S21_acc), w.S_block_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S11_layer), w.S_block_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S12_layer), w.S_block_bytes));
+}
+
+static void FreeDeviceWork(StreamWorker& w)
+{
+    /*
+    Function that frees the working buffers in device.
+    */
+    CHECK(cudaFree(w.d_S12_layer));
+    CHECK(cudaFree(w.d_S11_layer));
+    CHECK(cudaFree(w.d_S21_acc));
+    CHECK(cudaFree(w.d_S11_acc));
+    CHECK(cudaFree(w.d_V0_ub));
+    CHECK(cudaFree(w.d_V0_lb));
+    CHECK(cudaFree(w.d_V0_cb));
+    CHECK(cudaFree(w.d_K_z_trn));
+    CHECK(cudaFree(w.d_K_z_ref));
+    CHECK(cudaFree(w.d_K_z));
+    CHECK(cudaFree(w.d_K_y));
+    CHECK(cudaFree(w.d_K_x));
+    CHECK(cudaFree(w.d_urc));
+    CHECK(cudaFree(w.d_erc));
+    CHECK(cudaFree(w.d_ur));
+    CHECK(cudaFree(w.d_er));
+}
+
+static void MallocDeviceProblem(StreamWorker& w)
+{
+    /*
+    Function that allocates the problem descriptor buffers in device.
+    */
+    const size_t desc_bytes = sizeof(ShapeDesc) * w.sizes.num_layers;
+    const size_t values_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(w.sizes.max_values) * w.sizes.max_wavelengths;
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_er_desc), desc_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ur_desc), desc_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_values), values_bytes));
+}
+
+static void FreeDeviceProblem(StreamWorker& w)
+{
+    /*
+    Function that frees the problem descriptor buffers in device.
+    */
+    CHECK(cudaFree(w.d_values));
+    CHECK(cudaFree(w.d_ur_desc));
+    CHECK(cudaFree(w.d_er_desc));
 }
 
 
@@ -150,57 +261,63 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     CHECK(cusolverDnCreate(&w.solver));
     CHECK(cusolverDnSetStream(w.solver, w.stream));
 
-    if (w.debug)
-    {
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_erc), w.convMat_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_urc), w.convMat_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_x), w.wave_vector_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_y), w.wave_vector_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z), w.wave_vector_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_ref), w.wave_vector_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_trn), w.wave_vector_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_cb), 2 * w.wave_vector_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_lb), w.wave_vector_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_ub), w.wave_vector_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S11_acc), w.S_block_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S21_acc), w.S_block_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S11_layer), w.S_block_bytes));
-        CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S12_layer), w.S_block_bytes));
-    }
-    // Device work buffers
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_er), w.fft_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ur), w.fft_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_erc), w.convMat_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_urc), w.convMat_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_x), w.wave_vector_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_y), w.wave_vector_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z), w.wave_vector_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z_ref), w.wave_vector_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_K_z_trn), w.wave_vector_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_cb), 2 * w.wave_vector_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_lb), w.wave_vector_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_V0_ub), w.wave_vector_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S11_acc), w.S_block_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S21_acc), w.S_block_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S11_layer), w.S_block_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S12_layer), w.S_block_bytes));
+    if (w.debug) // Allocate debug pinned host buffers
+        MallocHostDebug(w);
+    
+    // Allocate device work buffers
+    MallocDeviceWork(w);
 
     // Problem buffers, by capacity: filled in RunWorker
-    const size_t desc_bytes = sizeof(ShapeDesc) * num_layers;
-    const size_t values_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(sizes.max_values) * sizes.max_wavelengths;
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_er_desc), desc_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_ur_desc), desc_bytes));
-    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_values), values_bytes));
+    MallocDeviceProblem(w);
 }
 
+static void SolveWavelength(StreamWorker& w, int i, const Device& device, const Source& source, const RCWAParams& params)
+{
+    /*
+    Function that enqueues the full solve of wavelength i on the worker's stream.
+    Mirrors RCWASolveWavelength in rcwa3d/src/rcwa.cpp.
+    It only enqueues work and does not synchronize: the caller syncs.
+    */
+
+    const int Nx = w.sizes.Nx;
+    const int Ny = w.sizes.Ny;
+    const int Q  = 2 * w.sizes.Ny_harmonics + 1; // Note: y represents the rows of the matrices
+    const int PQ = (2 * w.sizes.Nx_harmonics + 1) * Q;
+
+    const cuda_Complex_d* values_i = w.d_values + static_cast<size_t>(i) * w.num_values; // row i, w.d_values points to first element
+    // Build the layers
+    BuildLayers_cu(w.d_er_desc, w.d_ur_desc, values_i, w.d_er, w.d_ur,
+                    Nx, Ny, w.sizes.num_layers, device.Lx, device.Ly, w.stream);
+    // Convolution
+    convMat_cu(w.plan, w.d_er, w.d_ur, w.d_erc, w.d_urc, Nx, Ny, 
+                w.sizes.num_layers, w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
+    // Compute incidence vector for the given wavelength
+    Complex n_inc = std::sqrt(params.er_ref * params.ur_ref); // refractive index
+    Real sin_theta = std::sin(source.theta[i]);
+    Real cos_theta = std::cos(source.theta[i]);
+    Real sin_phi = std::sin(source.phi[i]);
+    Real cos_phi = std::cos(source.phi[i]);
+    Complex k_x_inc = n_inc * sin_theta * cos_phi;
+    Complex k_y_inc = n_inc * sin_theta * sin_phi;
+    Complex k_z_inc = n_inc * cos_theta;
+    // Wave Vector expansion
+    Complex ur_er_ref = std::conj(params.ur_ref) * std::conj(params.er_ref); // to be extended with wavelength-dependent reflection and transmission regions
+    Complex ur_er_trn = std::conj(params.ur_trn) * std::conj(params.er_trn);
+    WaveVector_cu(w.d_K_x, w.d_K_y, w.d_K_z, w.d_K_z_ref, w.d_K_z_trn, k_x_inc, k_y_inc,
+                    source.lambda0[i] / device.Lx, source.lambda0[i] / device.Ly, ur_er_ref, ur_er_trn, 
+                    w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
+    // Gap Medium
+    GapMedium_cu(w.d_V0_cb, w.d_V0_lb, w.d_V0_ub, w.d_K_x, w.d_K_y, w.d_K_z, PQ, w.stream);
+
+    // WIP: layer S-matrices, R/T for wavelength i
+}
 
 void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
                const Source& source, const RCWAParams& params, std::atomic<int>& next_wavelength, int debug_target)
 {
     /*
-    Worker checks and uploads the problem (descriptors, value table and source), then pulls wavelength
-    indices from the shared counter until none are left and solves each one on this worker's stream.
-    For now only the convolution matrices are computed.
+    Worker checks and uploads the problem (descriptors and value table), then pulls pulls wavelength indices 
+    from the shared counter and calls SolveWavelength for each one.
     */
 
     CHECK(cudaSetDevice(w.gpu));
@@ -220,12 +337,6 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
     w.num_wavelengths = table.num_wavelengths;
     w.num_solved = 0;
     w.debug_wavelength = -1; // no wavelength saved yet in this run
-    const int Nx = w.sizes.Nx;
-    const int Ny = w.sizes.Ny;
-    const int Q = 2 * w.sizes.Ny_harmonics + 1; // Note: y represents the rows of the matrices
-    const int PQ = (2 * w.sizes.Nx_harmonics + 1) * Q;
-    // 1d flattening of thread blocks for each layer
-    const dim3 grid((Nx * Ny + 255) / 256, w.sizes.num_layers); // x: pixels in a layer, y: layer
 
     while (true)
     {
@@ -233,32 +344,7 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
         if (i >= w.num_wavelengths)
             break;
 
-        const cuda_Complex_d* values_i = w.d_values + static_cast<size_t>(i) * w.num_values; // row i, w.d_values points to first element
-        // Build the layers
-        BuildLayers<<<grid, 256, 0, w.stream>>>(w.d_er_desc, w.d_ur_desc, values_i, w.d_er, w.d_ur,
-                                                Nx, Ny, device.Lx, device.Ly); // use 256 threads per block
-        CHECK(cudaGetLastError());
-        convMat_cu(w.plan, w.d_er, w.d_ur, w.d_erc, w.d_urc, Nx, Ny, 
-                   w.sizes.num_layers, w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
-        // Compute incidence vector for the given wavelength
-        Complex n_inc = std::sqrt(params.er_ref * params.ur_ref); // refractive index
-        Real sin_theta = std::sin(source.theta[i]);
-        Real cos_theta = std::cos(source.theta[i]);
-        Real sin_phi = std::sin(source.phi[i]);
-        Real cos_phi = std::cos(source.phi[i]);
-        Complex k_x_inc = n_inc * sin_theta * cos_phi;
-        Complex k_y_inc = n_inc * sin_theta * sin_phi;
-        Complex k_z_inc = n_inc * cos_theta;
-        // Wave Vector expansion
-        Complex ur_er_ref = std::conj(params.ur_ref) * std::conj(params.er_ref); // to be extended with wavelength-dependent reflection and transmission regions
-        Complex ur_er_trn = std::conj(params.ur_trn) * std::conj(params.er_trn);
-        WaveVector_cu(w.d_K_x, w.d_K_y, w.d_K_z, w.d_K_z_ref, w.d_K_z_trn, k_x_inc, k_y_inc,
-                      source.lambda0[i] / device.Lx, source.lambda0[i] / device.Ly, ur_er_ref, ur_er_trn, 
-                      w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
-        // Gap Medium
-        GapMedium_cu(w.d_V0_cb, w.d_V0_lb, w.d_V0_ub, w.d_K_x, w.d_K_y, w.d_K_z, PQ, w.stream);
-
-        // WIP: layer S-matrices, R/T for wavelength i
+        SolveWavelength(w, i, device, source, params);
 
         if (w.debug && i == debug_target)
         {
@@ -280,40 +366,9 @@ void DestroyWorker(StreamWorker& w)
 
     CHECK(cudaSetDevice(w.gpu));
     CHECK(cudaStreamSynchronize(w.stream)); // nothing may still be using the buffers
-    CHECK(cudaFree(w.d_values));
-    CHECK(cudaFree(w.d_ur_desc));
-    CHECK(cudaFree(w.d_er_desc));
-    CHECK(cudaFree(w.d_S12_layer));
-    CHECK(cudaFree(w.d_S11_layer));
-    CHECK(cudaFree(w.d_S21_acc));
-    CHECK(cudaFree(w.d_S11_acc));
-    CHECK(cudaFree(w.d_V0_ub));
-    CHECK(cudaFree(w.d_V0_lb));
-    CHECK(cudaFree(w.d_V0_cb));
-    CHECK(cudaFree(w.d_K_z_trn));
-    CHECK(cudaFree(w.d_K_z_ref));
-    CHECK(cudaFree(w.d_K_z));
-    CHECK(cudaFree(w.d_K_y));
-    CHECK(cudaFree(w.d_K_x));
-    CHECK(cudaFree(w.d_urc));
-    CHECK(cudaFree(w.d_erc));
-    CHECK(cudaFree(w.d_ur));
-    CHECK(cudaFree(w.d_er));
-    // cudaFreeHost since we are using pinned memory host side: nullptr is fine
-    CHECK(cudaFreeHost(w.h_S11_acc));
-    CHECK(cudaFreeHost(w.h_S21_acc));
-    CHECK(cudaFreeHost(w.h_S11_layer));
-    CHECK(cudaFreeHost(w.h_S12_layer));
-    CHECK(cudaFreeHost(w.h_V0_ub));
-    CHECK(cudaFreeHost(w.h_V0_lb));
-    CHECK(cudaFreeHost(w.h_V0_cb));
-    CHECK(cudaFreeHost(w.h_K_z_trn));
-    CHECK(cudaFreeHost(w.h_K_z_ref));
-    CHECK(cudaFreeHost(w.h_K_z));
-    CHECK(cudaFreeHost(w.h_K_y));
-    CHECK(cudaFreeHost(w.h_K_x));
-    CHECK(cudaFreeHost(w.h_urc));
-    CHECK(cudaFreeHost(w.h_erc));
+    FreeDeviceProblem(w);
+    FreeDeviceWork(w);
+    FreeHostDebug(w);
     // cuSolver
     CHECK(cusolverDnDestroy(w.solver));
     // cuBLAS
