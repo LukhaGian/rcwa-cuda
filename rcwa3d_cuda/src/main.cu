@@ -1,5 +1,6 @@
 #include "rcwa_cuda.hpp"
 #include "worker.hpp"
+#include "cuda_dump.hpp" // dump::Prepare
 #include <cuda_runtime.h>
 #include <iostream>
 #include <thread> // for std::thread
@@ -129,7 +130,8 @@ int main()
     const WorkerSizes sizes = MakeSizes(device, params, table);
     for (int i = 0; i < num_workers; ++i)
         InitWorker(workers[i], i % num_gpus, sizes, debug); 
-
+    if(debug)
+        dump::Prepare(); // create dump/ once, before any worker thread starts
     // timing
     const auto wall_start = std::chrono::steady_clock::now();
     // vector of threads

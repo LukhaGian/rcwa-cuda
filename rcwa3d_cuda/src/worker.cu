@@ -1,4 +1,5 @@
 #include "worker.hpp"
+#include "cuda_dump.hpp"
 #include <iostream>
 #include <cstdlib>
 #include <initializer_list> // passing a braced list of values to constructors and functions
@@ -310,6 +311,22 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
     GapMedium_cu(w.d_V0_cb, w.d_V0_lb, w.d_V0_ub, w.d_K_x, w.d_K_y, w.d_K_z, PQ, w.stream);
 
     // WIP: layer S-matrices, R/T for wavelength i
+
+    // Dumps for debug_target only (no-op otherwise)
+    for (int l = 0; l < w.sizes.num_layers; ++l)
+    {
+        const size_t offset = static_cast<size_t>(l) * PQ * PQ; // 64-bit layer offset
+        dump::WriteDevice("erc_l" + std::to_string(l), w.d_erc + offset, PQ, PQ, w.stream);
+        dump::WriteDevice("urc_l" + std::to_string(l), w.d_urc + offset, PQ, PQ, w.stream);
+    }
+    dump::WriteDevice("K_x", w.d_K_x, PQ, 1, w.stream);
+    dump::WriteDevice("K_y", w.d_K_y, PQ, 1, w.stream);
+    dump::WriteDevice("K_z", w.d_K_z, PQ, 1, w.stream);
+    dump::WriteDevice("K_z_ref", w.d_K_z_ref, PQ, 1, w.stream);
+    dump::WriteDevice("K_z_trn", w.d_K_z_trn, PQ, 1, w.stream);
+    dump::WriteDevice("V0_cb", w.d_V0_cb, 2 * PQ, 1, w.stream);
+    dump::WriteDevice("V0_lb", w.d_V0_lb, PQ, 1, w.stream);
+    dump::WriteDevice("V0_ub", w.d_V0_ub, PQ, 1, w.stream);
 }
 
 void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
@@ -344,6 +361,7 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
         if (i >= w.num_wavelengths)
             break;
 
+        dump::Begin(w.debug && i == debug_target, i);
         SolveWavelength(w, i, device, source, params);
 
         if (w.debug && i == debug_target)
