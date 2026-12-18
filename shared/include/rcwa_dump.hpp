@@ -16,7 +16,8 @@ namespace dump
     #endif
 
     // Per-thread switch: on only while this thread solves the debug wavelength
-    inline thread_local bool enabled = false;
+    // inline, one variable across all files
+    inline thread_local bool enabled = false; // thread_local is a cpp keyword that gives a variable copy for the thread, and it is destroyed when the tread ends
     inline thread_local int wavelength = -1;
 
     inline void Prepare()
