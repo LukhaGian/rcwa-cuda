@@ -19,7 +19,7 @@ int main()
     #endif
 
     // Wavelength sweep parameters
-    int num_wavelengths = 1;
+    int num_wavelengths = 8;
 
     std::vector<Real> lambda0_v(num_wavelengths, -1.0);
     Real lambda_start = 1.0;
@@ -43,8 +43,8 @@ int main()
     int Nx = 2048; // make sure it's always even
     int Ny = 2048;
 
-    int Nx_harmonics = 5;
-    int Ny_harmonics = 5;
+    int Nx_harmonics = 2;
+    int Ny_harmonics = 2;
 
 
     Real Lx = 1.0; // unit cell dimension along X axis
@@ -63,48 +63,30 @@ int main()
     
     ValueTable tab{static_cast<int>(values.size()), num_wavelengths, table};
 
-    // Build the device layers
+    // Build the device layers' descriuptors
     ShapeDesc er_0{SHAPE_TRIANGLE, 0.7, -1.0, -1.0, dx, dy, 1, 3};
     ShapeDesc er_1{SHAPE_X, -1.0, -1.0, -1.0, dx, dy, 1, 3};
     ShapeDesc er_2{SHAPE_UNIFORM, -1.0, -1.0, -1.0, dx, dy, 0, 0};
     ShapeDesc er_3{SHAPE_TRIANGLE, 0.7, -1.0, -1.0, dx, dy, 1, 3};
-   
-    std::vector<std::vector<Complex>> er_layers = 
-    {
-            layer::build(er_0, Nx, Ny, Lx, Ly, tab.values),
-            layer::build(er_1, Nx, Ny, Lx, Ly, tab.values),
-            layer::build(er_2, Nx, Ny, Lx, Ly, tab.values),
-            layer::build(er_3, Nx, Ny, Lx, Ly, tab.values)
-            
-            //legacy_layer::triangle_pattern(Nx, Ny, Lx, Ly, Complex(2.0, 0.0), Complex(6.0, 0.0)),
-            //legacy_layer::x_pattern(Nx, Ny, Lx, Ly, Complex(2.0, 0.0), Complex(6.0, 0.0)),
-            //legacy_layer::uniform(Nx, Ny, Complex(1.0, 0.0)),
-            //legacy_layer::triangle_pattern(Nx, Ny, Lx, Ly, Complex(2.0, 0.0), Complex(6.0, 0.0))
-            
-    };
+    std::vector<ShapeDesc> er_desc{er_0, er_1, er_2, er_3};
+
     ShapeDesc ur_0{SHAPE_TRIANGLE_SHIFTED, 0.7, 0.35, 0.35, dx, dy, 0, 2};
     ShapeDesc ur_1{SHAPE_UNIFORM, -1.0, -1.0, -1.0, dx, dy, 0, 0};
     ShapeDesc ur_2{SHAPE_UNIFORM, -1.0, -1.0, -1.0, dx, dy, 1, 1};
     ShapeDesc ur_3{SHAPE_SQUARE, std::min(Nx, Ny)/4.0, -1.0, -1.0, dx, dy, 1, 4};
+    std::vector<ShapeDesc> ur_desc{ur_0, ur_1, ur_2, ur_3};
 
-
-    std::vector<std::vector<Complex>> ur_layers = 
-    {
-            layer::build(ur_0, Nx, Ny, Lx, Ly, tab.values),
-            layer::build(ur_1, Nx, Ny, Lx, Ly, tab.values),
-            layer::build(ur_2, Nx, Ny, Lx, Ly, tab.values),
-            layer::build(ur_3, Nx, Ny, Lx, Ly, tab.values)
-            
-            //legacy_layer::triangle_pattern_shifted(Nx, Ny, Lx, Ly, 0.35, 0.35, Complex(1.0, 0.0), Complex(5.0, 0.0)),
-            //legacy_layer::uniform(Nx, Ny, Complex(1.0, 0.0)),
-            //legacy_layer::uniform(Nx, Ny, Complex(2.0, 0.0)),
-            //legacy_layer::square_pattern(Nx, Ny, Complex(2.0, 0.0), Complex(8.0, 0.0))
-            
-    };
-    std::vector<Complex> er = layer::stack(er_layers);
-    std::vector<Complex> ur = layer::stack(ur_layers);
-
+    const size_t layer_size = static_cast<size_t>(Nx) * Ny;
+    std::vector<Complex> er(layer_size * er_desc.size());
+    std::vector<Complex> ur(layer_size * ur_desc.size());
     std::vector<Real> thickness{1.5, 2.0, 1.0, 2.0};
+
+    // build the device
+    for (size_t l = 0; l < thickness.size(); ++l)
+    {
+        layer::build(er_desc[l], Nx, Ny, Lx, Ly, tab.values.data(), er.data() + l * layer_size); // row 0 of tab.values is used
+        layer::build(ur_desc[l], Nx, Ny, Lx, Ly, tab.values.data(), ur.data() + l * layer_size);
+    }
 
 
     // Build the device
@@ -126,11 +108,14 @@ int main()
         std::cout << "Convolution for Layer " << layer << '\n';
         device.erc.at(layer) = ConvMat(device.er, layer, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
         device.urc.at(layer) = ConvMat(device.ur, layer, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
-        if (layer == -1)
+        if (layer == 0)
         {
-            std::cout << device.erc.at(layer) << '\n';
-            std::cout << '\n';
-            std::cout << device.urc.at(layer) << '\n';
+            int PQ = (2* Nx_harmonics + 1) * (2* Ny_harmonics + 1);
+            for (int i = 0; i < PQ * PQ; ++i)
+                    std::cout << device.erc.at(layer)(i) << '\n';
+            //std::cout << device.erc.at(layer) << '\n';
+            //std::cout << '\n';
+            //std::cout << device.urc.at(layer) << '\n';
         }
     }
     const double wall_s_c = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start_c).count();
@@ -142,7 +127,6 @@ int main()
     std::vector<Real> T_tot(num_wavelengths, -1.0);
 
     const auto wall_start = std::chrono::steady_clock::now();
-    fftw_make_planner_thread_safe(); // ConvMat creates FFTW plans from several OpenMP threads
     /*
     Parallelize the wavelength sweep using OpenMP:
     -) parallel: starts a team of threads: no. of threads = OMP_NUM_THREADS
