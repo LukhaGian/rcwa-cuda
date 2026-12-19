@@ -1,4 +1,5 @@
 #include "rcwa.hpp"
+#include <fftw3.h>
 #include <iostream>
 #include <chrono>
 
@@ -42,8 +43,8 @@ int main()
     int Nx = 2048; // make sure it's always even
     int Ny = 2048;
 
-    int Nx_harmonics = 10;
-    int Ny_harmonics = 10;
+    int Nx_harmonics = 5;
+    int Ny_harmonics = 5;
 
 
     Real Lx = 1.0; // unit cell dimension along X axis
@@ -117,6 +118,8 @@ int main()
     RCWAParams params(Nx_harmonics, Ny_harmonics, er_ref, ur_ref, er_trn, ur_trn);
 
 
+    const auto wall_start_c = std::chrono::steady_clock::now();
+
     // Build ConvMats
     for (int layer = 0; layer < device.num_layers; ++layer)
     {
@@ -130,12 +133,16 @@ int main()
             std::cout << device.urc.at(layer) << '\n';
         }
     }
+    const double wall_s_c = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start_c).count();
+    std::cout << "Convolution Wall time: " << wall_s_c << " s" << '\n';
+
 
     
     std::vector<Real> R_tot(num_wavelengths, -1.0);
     std::vector<Real> T_tot(num_wavelengths, -1.0);
 
     const auto wall_start = std::chrono::steady_clock::now();
+    fftw_make_planner_thread_safe(); // ConvMat creates FFTW plans from several OpenMP threads
     /*
     Parallelize the wavelength sweep using OpenMP:
     -) parallel: starts a team of threads: no. of threads = OMP_NUM_THREADS
