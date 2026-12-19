@@ -12,10 +12,9 @@ find_package(Eigen3 REQUIRED) # Linear algebra library
 find_package(BLAS REQUIRED) # Basic Linear Algebra Subroutines (optimized kernels)
 find_package(LAPACK REQUIRED) # Linear Algebra Package (advanced ops)
 find_package(OpenMP REQUIRED) # Multi-threaded parallelization support
-# FFTW3 (double precision) as Eigen's FFT backend
+# FFTW3 (double precision)
 find_path(FFTW3_INCLUDE_DIR fftw3.h REQUIRED)
 find_library(FFTW3_LIBRARY NAMES fftw3 REQUIRED)
-find_library(FFTW3_THREADS_LIBRARY NAMES fftw3_threads REQUIRED) # fftw_make_planner_thread_safe
 
 # Additional library search for LAPACKE (C interface to LAPACK)
 find_library(LAPACKE_LIBRARY NAMES lapacke REQUIRED)
@@ -53,7 +52,6 @@ target_compile_definitions(rcwa_main PRIVATE
     EIGEN_USE_BLAS # Use external BLAS for matrix op
     EIGEN_USE_LAPACKE # Use LAPACKE for advanced linear algebra
     $<$<NOT:$<CONFIG:Debug>>:NDEBUG> # Disable Eigen's internal assertions, except in Debug builds
-    EIGEN_FFTW_DEFAULT # Eigen::FFT uses FFTW instead of kissfft
 )
 
 # Link against performance-critical libraries
@@ -62,8 +60,7 @@ target_link_libraries(rcwa_main PRIVATE
     ${LAPACK_LIBRARIES} # LAPACK
     ${LAPACKE_LIBRARY} # LAPACKE
     OpenMP::OpenMP_CXX # OpenMP runtime for parallel computation
-    ${FFTW3_THREADS_LIBRARY} 
-    ${FFTW3_LIBRARY}
+    ${FFTW3_LIBRARY} # FFTW3
 )
 
 # Test executable

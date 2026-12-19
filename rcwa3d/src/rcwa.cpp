@@ -1,81 +1,61 @@
-// #include "../include/rcwa.hpp"
 #include "rcwa.hpp"
-#include <unsupported/Eigen/FFT>
+#include <fftw3.h>
 #include <iostream>
+#include <cstdlib>
 
 Matrix ConvMat(const std::vector<Complex>& field, int layer, int Nx, int Ny, int Nx_harmonics, int Ny_harmonics)
 {                 
     /*
-    Function that returns the 2D convolution matrix for a given field for a specific layer.
-    The input field is assumed to be a 2D array of size Ny x Nx, and the output convolution matrix will be of size
-    PQ x PQ, where P = (2 * Nx_harmonics + 1) and Q = (2 * Ny_harmonics + 1)
-    -> the convolution matrix is of size (2 * Nx_harmonics + 1) * (2 * Ny_harmonics + 1) x (2 * Nx_harmonics + 1) * (2 * Ny_harmonics + 1)
+    Function that returns the PQ x PQ convolution matrix of one layer.
+    field is row-major (Ny rows, Nx columns): field[layer*Nx*Ny + iy*Nx + ix].
+    One 2D FFT (FFTW) runs directly on the row-major data. The Toeplitz assembly
+    then reads the unshifted spectrum with wrap-around indices, so there is no fftshift and no
+    full-grid normalization: only the PQ x PQ entries actually used are scaled.
     */
-    // Map the input field to a row-major matrix of size Ny x Nx
-    using RowMajorMatrixXdMap = Eigen::Map<const Eigen::Matrix<Complex, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>>;
-    //                                  raw pointer of data + move it to the specific layer, then map it to a row-major matrix of size Ny x Nx
-    RowMajorMatrixXdMap RowMajorMap(field.data() + layer * Nx * Ny, Ny, Nx);
-    Matrix F = RowMajorMap; // no need to cast, data is already Complex and F will be column-major by default
+    const Complex* layer_data = field.data() + static_cast<size_t>(layer) * Nx * Ny; // 64-bit layer offset
 
-    // FFT computation
-    Eigen::FFT<Real> fft;
-    // By row
-    Vector row_fft;
-    Vector row_tmp(Nx); // Temporary contiguous vector
-    for (int iy = 0; iy < Ny; ++iy)
+    // 2D forward FFT with FFTW, row-major in and out: n0 = Ny rows (slow), n1 = Nx columns (fast)
+    std::vector<Complex> F(static_cast<size_t>(Nx) * Ny);
+    // FFTW's API isn't const-correct: FFTW_ESTIMATE never touches the arrays while planning
+    // and an out-of-place complex transform leaves its input unchanged (FFTW_MEASURE does though)
+    fftw_complex* in  = reinterpret_cast<fftw_complex*>(const_cast<Complex*>(layer_data));
+    fftw_complex* out = reinterpret_cast<fftw_complex*>(F.data());
+    fftw_plan plan = fftw_plan_dft_2d(Ny, Nx, in, out, FFTW_FORWARD, FFTW_ESTIMATE);
+    if (plan == nullptr)
     {
-        row_tmp = F.row(iy);         // Copy row to contiguous memory
-        fft.fwd(row_fft, row_tmp);   // Perform FFT
-        F.row(iy) = row_fft;
+        std::cerr << "ConvMat: fftw_plan_dft_2d failed" << '\n';
+        std::abort();
     }
-    // By column
-    Vector col_fft(Ny);
-    for (int ix = 0; ix < Nx; ++ix)
-    {
-        fft.fwd(col_fft, F.col(ix));
-        F.col(ix) = col_fft;
-    }
+    fftw_execute(plan); // this is thread safe
+    fftw_destroy_plan(plan);
 
-    // Normalization of the FFT
-    F /= static_cast<Real>(Nx * Ny);
-    //std::cout << F << '\n';
-
-    // FFT shift to center the zero frequency component
-    Matrix F_shift(Ny, Nx);
-    int half_Nx = Nx /2; // we expect Nx and Ny to be even
-    int half_Ny = Ny /2;
-    // F = [Q1 Q2]
-    //     [Q3 Q4]
-    // flip blocks -> Q1 to Q4, Q2 to Q3, Q3 to Q2, Q4 to Q1
-    F_shift.block(half_Ny, half_Nx, half_Ny, half_Nx) = F.block(0, 0, half_Ny, half_Nx); // Q1 to Q4
-    F_shift.block(0, 0, half_Ny, half_Nx) = F.block(half_Ny, half_Nx, half_Ny, half_Nx); // Q4 to Q1
-    F_shift.block(half_Ny, 0, half_Ny, half_Nx) = F.block(0, half_Nx, half_Ny, half_Nx); // Q2 to Q3
-    F_shift.block(0, half_Nx, half_Ny, half_Nx) = F.block(half_Ny, 0, half_Ny, half_Nx); // Q3 to Q2
+    const Real scale = 1.0 / (static_cast<Real>(Nx) * Ny); // FFT normalization, applied per used entry
+    const int half_Nx = Nx / 2; // Nx and Ny must be even
+    const int half_Ny = Ny / 2;
 
     // Toeplitz matrix assembly of size PQ x PQ
-    int P = 2 * Nx_harmonics + 1;
-    int Q = 2 * Ny_harmonics + 1;
-    int PQ = P * Q;
+    const int P = 2 * Nx_harmonics + 1;
+    const int Q = 2 * Ny_harmonics + 1;
+    const int PQ = P * Q;
     Matrix C = Matrix::Zero(PQ, PQ);
-    
-    for (int m = 0; m < PQ; ++m)
+
+    for (int n = 0; n < PQ; ++n) // C is column-major: n outer, m inner
     {
-        int px_m = m / Q - Nx_harmonics;  // x is SLOW index
-        int py_m = m % Q - Ny_harmonics;  // y is FAST index
-
-        for (int n = 0; n < PQ; ++n)
+        const int px_n = n / Q - Nx_harmonics; // x is SLOW index
+        const int py_n = n % Q - Ny_harmonics; // y is FAST index
+        for (int m = 0; m < PQ; ++m)
         {
-            int px_n = n / Q - Nx_harmonics;
-            int py_n = n % Q - Ny_harmonics;
-
-            int kx_idx = (px_m - px_n) + half_Nx;
-            int ky_idx = (py_m - py_n) + half_Ny;
-            if (kx_idx >= 0 && kx_idx < Nx && ky_idx >= 0 && ky_idx < Ny)
-                C(m, n) = F_shift(ky_idx, kx_idx);
+            const int dx = (m / Q - Nx_harmonics) - px_n; // harmonic difference along x
+            const int dy = (m % Q - Ny_harmonics) - py_n; // harmonic difference along y
+            if (dx >= -half_Nx && dx < half_Nx && dy >= -half_Ny && dy < half_Ny) // same truncation as before
+            {
+                const int kx = (dx < 0) ? dx + Nx : dx; // unshifted index of frequency dx
+                const int ky = (dy < 0) ? dy + Ny : dy;
+                C(m, n) = F[static_cast<size_t>(ky) * Nx + kx] * scale;
+            }
         }
     }
     return C;
-
 }
 
 
