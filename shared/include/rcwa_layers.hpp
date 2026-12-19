@@ -89,7 +89,7 @@ namespace layer
     inline void build(const ShapeDesc& s, int Nx, int Ny, Real Lx, Real Ly, const Complex* values, Complex* out)
     {
         /*
-        Function that fills one layer, row-major out[iy*Nx + 1] from its shape descriptor s.
+        Function that fills one layer, row-major out[iy*Nx + ix] from its shape descriptor s.
         values points to one row of the ValueTable (ie, the wavelength being solved).
         out must hold Nx*Ny values (caller-owned buffer, which is reused across layers).
         Same logic as the GPU BuildLayers kernel.
