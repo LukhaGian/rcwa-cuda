@@ -3,31 +3,21 @@
 #include <iostream>
 #include <cstdlib>
 
-Matrix ConvMat(const std::vector<Complex>& field, int layer, int Nx, int Ny, int Nx_harmonics, int Ny_harmonics)
+Matrix ConvMat(const Complex* grid, Complex* spec, fftw_plan plan, int Nx, int Ny, int Nx_harmonics, int Ny_harmonics)
 {                 
     /*
     Function that returns the PQ x PQ convolution matrix of one layer.
-    field is row-major (Ny rows, Nx columns): field[layer*Nx*Ny + iy*Nx + ix].
+    field is row-major (Ny rows, Nx columns): grid[iy*Nx + ix].
     One 2D FFT (FFTW) runs directly on the row-major data. The Toeplitz assembly
     then reads the unshifted spectrum with wrap-around indices, so there is no fftshift and no
     full-grid normalization: only the PQ x PQ entries actually used are scaled.
     */
-    const Complex* layer_data = field.data() + static_cast<size_t>(layer) * Nx * Ny; // 64-bit layer offset
 
     // 2D forward FFT with FFTW, row-major in and out: n0 = Ny rows (slow), n1 = Nx columns (fast)
-    std::vector<Complex> F(static_cast<size_t>(Nx) * Ny);
-    // FFTW's API isn't const-correct: FFTW_ESTIMATE never touches the arrays while planning
-    // and an out-of-place complex transform leaves its input unchanged (FFTW_MEASURE does though)
-    fftw_complex* in  = reinterpret_cast<fftw_complex*>(const_cast<Complex*>(layer_data));
-    fftw_complex* out = reinterpret_cast<fftw_complex*>(F.data());
-    fftw_plan plan = fftw_plan_dft_2d(Ny, Nx, in, out, FFTW_FORWARD, FFTW_ESTIMATE);
-    if (plan == nullptr)
-    {
-        std::cerr << "ConvMat: fftw_plan_dft_2d failed" << '\n';
-        std::abort();
-    }
-    fftw_execute(plan); // this is thread safe
-    fftw_destroy_plan(plan);
+    // grid: one layer, row-major Ny x Nx. spec: caller's workspace for the spectrum, same size.
+    // plan was created once in main; fftw_execute_dft runs it on these arrays and is thread-safe.
+    fftw_execute_dft(plan, reinterpret_cast<fftw_complex*>(const_cast<Complex*>(grid)),
+                     reinterpret_cast<fftw_complex*>(spec));
 
     const Real scale = 1.0 / (static_cast<Real>(Nx) * Ny); // FFT normalization, applied per used entry
     const int half_Nx = Nx / 2; // Nx and Ny must be even
@@ -51,7 +41,7 @@ Matrix ConvMat(const std::vector<Complex>& field, int layer, int Nx, int Ny, int
             {
                 const int kx = (dx < 0) ? dx + Nx : dx; // unshifted index of frequency dx
                 const int ky = (dy < 0) ? dy + Ny : dy;
-                C(m, n) = F[static_cast<size_t>(ky) * Nx + kx] * scale;
+                C(m, n) = spec[static_cast<size_t>(ky) * Nx + kx] * scale;
             }
         }
     }
@@ -180,7 +170,8 @@ ScatteringMatrix SMatrixInit(int Nx_harmonics, int Ny_harmonics)
 
 
 
-ScatteringMatrix SMatrixLayer(int layer, const Device& device, const Source& source, const RCWAParams& params, const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0)
+ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickness, const Source& source, const RCWAParams& params,
+                              const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0)
 {
     /*
     Function that computes the layer scattering matrix for the given ith layer.
@@ -193,25 +184,25 @@ ScatteringMatrix SMatrixLayer(int layer, const Device& device, const Source& sou
     Matrix P_i = Matrix::Zero(2*PQ, 2*PQ);
     //                             TO BE SUBSTITUTED WITH NO BOUND CHECK [], faster
     //                                                  view of Kx creates a temporary full dense matrix ==> to be checked if it is the best way to do it
-    auto erc_partialPivLu = device.erc.at(layer).partialPivLu(); // do lu factorization only once
+    auto erc_partialPivLu = erc.partialPivLu(); // do lu factorization only once
     Matrix erc_inv_Kx = erc_partialPivLu.solve(Kx.asDiagonal().toDenseMatrix()); // do lu factorization only once
     //std::cout << "erc_inv_Kx " << double((erc_inv_Kx.array() != 0.0).count()) / erc_inv_Kx.size() << '\n';
     Matrix erc_inv_Ky = erc_partialPivLu.solve(Ky.asDiagonal().toDenseMatrix());
     //std::cout << "erc_inv_Ky " << double((erc_inv_Ky.array() != 0.0).count()) / erc_inv_Ky.size() << '\n';
     // P_i
     P_i.block(0, 0, PQ, PQ) = Kx.asDiagonal() * erc_inv_Ky; // top left
-    P_i.block(0, PQ, PQ, PQ) = device.urc.at(layer) - Kx.asDiagonal() * erc_inv_Kx; // top right
-    P_i.block(PQ, 0, PQ, PQ) = Ky.asDiagonal() * erc_inv_Ky - device.urc.at(layer); // bottom left
+    P_i.block(0, PQ, PQ, PQ) = urc - Kx.asDiagonal() * erc_inv_Kx; // top right
+    P_i.block(PQ, 0, PQ, PQ) = Ky.asDiagonal() * erc_inv_Ky - urc; // bottom left
     P_i.block(PQ, PQ, PQ, PQ) = (-Ky).asDiagonal() * erc_inv_Kx; // bottom right
     //std::cout << "P_i " << double((P_i.array() != 0.0).count()) / P_i.size() << '\n';
     // Q_i
     Matrix Q_i = Matrix::Zero(2*PQ, 2*PQ);
-    auto urc_partialPivLu = device.urc.at(layer).partialPivLu(); // do lu factorization only once
+    auto urc_partialPivLu = urc.partialPivLu(); // do lu factorization only once
     Matrix urc_inv_Kx = urc_partialPivLu.solve(Kx.asDiagonal().toDenseMatrix());
     Matrix urc_inv_Ky = urc_partialPivLu.solve(Ky.asDiagonal().toDenseMatrix());
     Q_i.block(0, 0, PQ, PQ) = Kx.asDiagonal() * urc_inv_Ky;
-    Q_i.block(0, PQ, PQ, PQ) = device.erc.at(layer) - Kx.asDiagonal() * urc_inv_Kx;
-    Q_i.block(PQ, 0, PQ, PQ) = Ky.asDiagonal() * urc_inv_Ky - device.erc.at(layer);
+    Q_i.block(0, PQ, PQ, PQ) = erc - Kx.asDiagonal() * urc_inv_Kx;
+    Q_i.block(PQ, 0, PQ, PQ) = Ky.asDiagonal() * urc_inv_Ky - erc;
     Q_i.block(PQ, PQ, PQ, PQ) = (-Ky).asDiagonal() * urc_inv_Kx;
     //std::cout << "Q_i " << double((Q_i.array() != 0.0).count()) / Q_i.size() << '\n';
     Matrix Omega2 = P_i * Q_i;
@@ -248,7 +239,7 @@ ScatteringMatrix SMatrixLayer(int layer, const Device& device, const Source& sou
     Matrix V_i_inv_V0 = V_i.partialPivLu().solve(V0);
     Matrix A_i0 = W_i_inv_W0  + V_i_inv_V0;
     Matrix B_i0 = W_i_inv_W0 - V_i_inv_V0;
-    Matrix X_i = (-source.k0 * device.t.at(layer) * lambda).exp().matrix().asDiagonal(); // Matrix Exponential, THIS IS A FULL MATRIX --> INEFFICIENT
+    Matrix X_i = (-source.k0 * thickness * lambda).exp().matrix().asDiagonal(); // Matrix Exponential, THIS IS A FULL MATRIX --> INEFFICIENT
 
     // Assemble S matrix
     // Potentially inefficient, check if there is a better way to do this
@@ -483,11 +474,10 @@ EigenvalSolverResults extraction(Eigen::ComplexEigenSolver<Matrix>&& solver)
 }
 */
 
-Results RCWASolveWavelength(const Device& device, const Source& source, const RCWAParams& params)
+Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i, const Source& source, const RCWAParams& params, fftw_plan plan)
 {
     /*
     Function that solves the RCWA problem for a given wavelength and returns the diffraction efficiencies.
-    Note: For now, materials do not depend on the wavelength, wil be implemented in the future. (remove const)
     */
     
     // Declare Matrices and Vectors
@@ -512,12 +502,21 @@ Results RCWASolveWavelength(const Device& device, const Source& source, const RC
     ScatteringMatrix S_device = SMatrixInit(params.Nx_harmonics, params.Ny_harmonics); // Initialize S_device S-Matrix
     ScatteringMatrix S_layer = ScatteringMatrix(Matrix::Zero(2*PQ, 2*PQ), Matrix::Zero(2*PQ, 2*PQ), Matrix::Zero(2*PQ, 2*PQ), Matrix::Zero(2*PQ, 2*PQ));
     
-    // Loop over each layer of the device and compute the scattering matrix for that layer, then combine it with the overall device scattering matrix using the Redheffer product.
+    // Layers are built just in time: one grid and one spectrum buffer per call, reused for every layer, er and ur
+    const Complex* values_i = table.values.data() + static_cast<size_t>(i) * table.num_values; // row i of the table
+    const size_t layer_size = static_cast<size_t>(device.Nx) * device.Ny;
+    FftwBuffer grid = MakeFftwBuffer(layer_size);
+    FftwBuffer spec = MakeFftwBuffer(layer_size);
+
     for (int layer = 0; layer < device.num_layers; ++layer)
     {
-        //std::cout << "Layer " << layer << '\n';
-        S_layer = SMatrixLayer(layer, device, source, params, Kx, Ky, W0, V0);
-        S_device = RedhefferProduct(S_device, S_layer);  
+        layer::build(device.er_desc[layer], device.Nx, device.Ny, device.Lx, device.Ly, values_i, grid.get()); // std::unique_ptr::get() -> return a raw pointer to the data, without giving up ownership
+        const Matrix erc = ConvMat(grid.get(), spec.get(), plan, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
+        layer::build(device.ur_desc[layer], device.Nx, device.Ny, device.Lx, device.Ly, values_i, grid.get());
+        const Matrix urc = ConvMat(grid.get(), spec.get(), plan, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
+
+        S_layer = SMatrixLayer(erc, urc, device.t[layer], source, params, Kx, Ky, W0, V0);
+        S_device = RedhefferProduct(S_device, S_layer);
     }
     //std::cout << "Reflection" << '\n';
     ScatteringMatrix S_ref = SMatrixReflection(params, Kx, Ky, Kz_ref, W0, V0, W_ref);

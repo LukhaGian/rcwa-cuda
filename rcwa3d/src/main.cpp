@@ -2,6 +2,7 @@
 #include <fftw3.h>
 #include <iostream>
 #include <chrono>
+#include <iomanip>
 
 
 int main()
@@ -76,21 +77,10 @@ int main()
     ShapeDesc ur_3{SHAPE_SQUARE, std::min(Nx, Ny)/4.0, -1.0, -1.0, dx, dy, 1, 4};
     std::vector<ShapeDesc> ur_desc{ur_0, ur_1, ur_2, ur_3};
 
-    const size_t layer_size = static_cast<size_t>(Nx) * Ny;
-    std::vector<Complex> er(layer_size * er_desc.size());
-    std::vector<Complex> ur(layer_size * ur_desc.size());
     std::vector<Real> thickness{1.5, 2.0, 1.0, 2.0};
 
-    // build the device
-    for (size_t l = 0; l < thickness.size(); ++l)
-    {
-        layer::build(er_desc[l], Nx, Ny, Lx, Ly, tab.values.data(), er.data() + l * layer_size); // row 0 of tab.values is used
-        layer::build(ur_desc[l], Nx, Ny, Lx, Ly, tab.values.data(), ur.data() + l * layer_size);
-    }
-
-
     // Build the device
-    Device device(Nx, Ny, thickness.size(), Lx, Ly, er, ur, thickness, Nx_harmonics, Ny_harmonics);
+    Device device(Nx, Ny, thickness.size(), Lx, Ly, er_desc, ur_desc, thickness);
 
     // Build reflection and transmission regions
     Complex er_ref(2.0, 0.0);
@@ -99,27 +89,22 @@ int main()
     Complex ur_trn(1.0, 0.0);
     RCWAParams params(Nx_harmonics, Ny_harmonics, er_ref, ur_ref, er_trn, ur_trn);
 
-
-    const auto wall_start_c = std::chrono::steady_clock::now();
-
-    // Build ConvMats
-    for (int layer = 0; layer < device.num_layers; ++layer)
+    // One FFTW plan for every layer, wavelength and thread. FFTW_MEASURE overwrites its arrays while planning,
+    // so it plans on scratch buffers; they can be freed afterwards because only fftw_execute_dft is used.
+    fftw_plan plan = nullptr;
     {
-        std::cout << "Convolution for Layer " << layer << '\n';
-        device.erc.at(layer) = ConvMat(device.er, layer, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
-        device.urc.at(layer) = ConvMat(device.ur, layer, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
-        if (layer == 0)
+        FftwBuffer plan_in  = MakeFftwBuffer(static_cast<size_t>(Nx) * Ny);
+        FftwBuffer plan_out = MakeFftwBuffer(static_cast<size_t>(Nx) * Ny);
+        const auto plan_start = std::chrono::steady_clock::now();
+        plan = fftw_plan_dft_2d(Ny, Nx, reinterpret_cast<fftw_complex*>(plan_in.get()), // std::unique_ptr::get() -> return a raw pointer to the data, without giving up ownership
+                                reinterpret_cast<fftw_complex*>(plan_out.get()), FFTW_FORWARD, FFTW_MEASURE);
+        if (plan == nullptr)
         {
-            int PQ = (2* Nx_harmonics + 1) * (2* Ny_harmonics + 1);
-            for (int i = 0; i < PQ * PQ; ++i)
-                    std::cout << device.erc.at(layer)(i) << '\n';
-            //std::cout << device.erc.at(layer) << '\n';
-            //std::cout << '\n';
-            //std::cout << device.urc.at(layer) << '\n';
+            std::cerr << "fftw_plan_dft_2d failed" << '\n';
+            std::abort();
         }
+        std::cout << "FFTW planning: " << std::chrono::duration<double>(std::chrono::steady_clock::now() - plan_start).count() << " s" << '\n';
     }
-    const double wall_s_c = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start_c).count();
-    std::cout << "Convolution Wall time: " << wall_s_c << " s" << '\n';
 
 
     
@@ -140,16 +125,14 @@ int main()
     {
         // Build the source
         const Source source(lambda0_v[i], theta, phi, pte, ptm);
-        const Results results = RCWASolveWavelength(device, source, params);
+        const Results results = RCWASolveWavelength(device, tab, i, source, params, plan);
         R_tot[i] = results.R_tot;
         T_tot[i] = results.T_tot;
     }
     const double wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start).count();
-    
+    fftw_destroy_plan(plan);
     for (int i = 0; i < num_wavelengths; ++i)
-    {
-        std::cout << "lambda = " << lambda0_v[i] << ": R + T = " << R_tot[i] << " + " << T_tot[i] << " = " << R_tot[i] + T_tot[i] << '\n';
-    }
+        std::cout << "lambda = " << std::fixed << std::setprecision(8) << lambda0_v[i] << ": R + T = " << R_tot[i] << " + " << T_tot[i] << " = " << R_tot[i] + T_tot[i] << '\n';
     std::cout << "Wall time: " << wall_s << " s" << '\n';
 
     return 0;

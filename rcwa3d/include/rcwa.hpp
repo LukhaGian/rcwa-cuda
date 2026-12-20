@@ -1,12 +1,16 @@
 #pragma once
 
 #include <rcwa_layers.hpp>
+#include <fftw3.h>
+#include <iostream>
+#include <cstdlib>
 #include <vector>
 #include <complex>
 #include <Eigen/Dense>
 #define _USE_MATH_DEFINES
 #include <cmath>
 #include <algorithm>
+#include <memory>
 
 using namespace std::complex_literals; // Enables the '1i' literal
 
@@ -16,6 +20,24 @@ using Real_Matrix = Eigen::Matrix<Real, Eigen::Dynamic, Eigen::Dynamic>; // real
 using Real_Vector = Eigen::Matrix<Real, Eigen::Dynamic, 1>; // real vector
 using Vec_3d = Eigen::Matrix<Complex, 3, 1>; // 3d complex vector
 
+// Buffer allocated with fftw_alloc_complex (SIMD-aligned) and freed with fftw_free when it goes out of scope
+struct FftwFree { void operator()(Complex* p) const { fftw_free(p); } }; // functor that defines how to release a pointer to the buffer
+using FftwBuffer = std::unique_ptr<Complex[], FftwFree>; // to release of the data the smart pointer is pointing at, call FftwFree
+inline FftwBuffer MakeFftwBuffer(size_t n)
+{
+    /*
+    Function that allocates n SIMD-aligned complex values with FFTW; freed automatically by FftwFree.
+    The memory is uninitialized.
+    */
+    Complex* p = reinterpret_cast<Complex*>(fftw_alloc_complex(n)); // allocates n complex values, 16 bytes each, aligned for SIMD
+
+    if (p == nullptr)
+    {
+        std::cerr << "MakeFftwBuffer: fftw_alloc_complex failed for " << n << " values" << '\n';
+        std::abort();
+    }
+    return FftwBuffer(p);
+}
 
 // struct that defines the Device properties
 struct Device 
@@ -26,20 +48,14 @@ struct Device
     int num_layers{}; // number of layers M
     Real Lx{}; // unit cell dimension along X axis
     Real Ly{}; // unit cell dimension along Y axis
-    // 3D arrays: er[iy][ix][layer] stored as flat vector er[layer * Nx * Ny + iy * Nx + ix] (row-major order)
-    // spatial arrays
-    std::vector<Complex> er{};  // permittivity Ny × Nx x num_layers
-    std::vector<Complex> ur{};  // permeability Ny × Nx x num_layers
+    // Geometry only
+    std::vector<ShapeDesc> er_desc{};  // one descriptor per layer
+    std::vector<ShapeDesc> ur_desc{};  
     std::vector<Real> t{};   // thickness per layer, size num_layers
-    // convolution space arrays
-    std::vector<Matrix> erc{}; // convolution of perimittivity er num_layers x PQ × PQ
-    std::vector<Matrix> urc{}; // convolution of permeability ur num_layers x PQ × PQ
 
-    Device(int Nx_, int Ny_, int num_layers_, Real Lx_, Real Ly_, const std::vector<Complex>& er_, 
-        const std::vector<Complex>& ur_, const std::vector<Real>& t_, int Nx_harmonics_, int Ny_harmonics_) 
-        : Nx(Nx_), Ny(Ny_), num_layers(num_layers_), Lx(Lx_), Ly(Ly_), er(er_), ur(ur_), t(t_),
-        erc(num_layers_, Matrix::Zero((2 * Ny_harmonics_ + 1) * (2 * Nx_harmonics_ + 1), (2 * Ny_harmonics_ + 1) * (2 * Nx_harmonics_ + 1))),
-        urc(num_layers_, Matrix::Zero((2 * Ny_harmonics_ + 1) * (2 * Nx_harmonics_ + 1), (2 * Ny_harmonics_ + 1) * (2 * Nx_harmonics_ + 1)))
+    Device(int Nx_, int Ny_, int num_layers_, Real Lx_, Real Ly_, const std::vector<ShapeDesc>& er_desc_, 
+        const std::vector<ShapeDesc>& ur_desc_, const std::vector<Real>& t_) 
+        : Nx(Nx_), Ny(Ny_), num_layers(num_layers_), Lx(Lx_), Ly(Ly_), er_desc(er_desc_), ur_desc(ur_desc_), t(t_)
     {
     }
 };
@@ -110,7 +126,7 @@ struct ScatteringMatrix
 
 
 //Compute the Convolution matrices for each layer and each field (er, ur)
-Matrix ConvMat(const std::vector<Complex>& field, int layer, int Nx, int Ny, int Nx_harmonics, int Ny_harmonics);
+Matrix ConvMat(const Complex* grid, Complex* spec, fftw_plan plan, int Nx, int Ny, int Nx_harmonics, int Ny_harmonics);
 
 // Compute Wave Vector Expansion, ie update k_inc, Kx, Ky, Kz_ref, Kz_trn
 void ComputeWaveVectors(const Device& device, const Source& source, const RCWAParams& params, std::vector<Complex>& k_inc, Vector& Kx, Vector& Ky, Vector& Kz_ref, Vector& Kz_trn);
@@ -122,8 +138,8 @@ void GapMedium(const Vector& Kx, const Vector& Ky, Matrix& W0, Matrix& V0);
 ScatteringMatrix SMatrixInit(int Nx_harmonics, int Ny_harmonics);
 
 // Iteration per layer (build eigen value problem per layer), compute the S-matrix for each layer, and combine them using Redheffer product wrt S_device
-ScatteringMatrix SMatrixLayer(int layer, const Device& device, const Source& source, const RCWAParams& params, const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0);
-
+ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickness, const Source& source, const RCWAParams& params,
+                              const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0);
 // Compute Reflection Side Connection SMatrix, ie S_ref
 ScatteringMatrix SMatrixReflection(const RCWAParams& params, const Vector& Kx, const Vector& Ky, Vector& Kz_ref, const Matrix& W0, const Matrix& V0, Matrix& W_ref);
 
@@ -141,7 +157,7 @@ void ComputeTransmittedField(const RCWAParams& params, const ScatteringMatrix& S
 Results ComputeDiffractionEfficiencies(const RCWAParams& params, const Vector& r, const Vector& t, const std::vector<Complex>& k_inc, const Vector& Kz_ref, const Vector& Kz_trn);
 
 // Main RCWA Solver function
-Results RCWASolveWavelength(const Device& device, const Source& source, const RCWAParams& params);
+Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i, const Source& source, const RCWAParams& params, fftw_plan plan);
 
 // Utility functions
 // ======================================================================================
@@ -186,14 +202,3 @@ void MeshGrid(const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>& x, const Eigen::Ma
     Y = y.replicate(1, x.size());
 }
 
-/*
-struct EigenvalSolverResults
-{
-    // Struct to hold the results of the eigenvalue solver
-    Vector eigenvalues{};
-    Matrix eigenvectors{};
-};
-
-EigenvalSolverResults extraction(Eigen::ComplexEigenSolver<Matrix>&& solver); // Function to extract eigenvalues and eigenvectors from a ComplexEigenSolver object, using move semantics to avoid unnecessary copies
-*/
-// ======================================================================================
