@@ -321,7 +321,6 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
     }
     dump::WriteDevice("K_x", w.d_K_x, PQ, 1, w.stream);
     dump::WriteDevice("K_y", w.d_K_y, PQ, 1, w.stream);
-    dump::WriteDevice("K_z", w.d_K_z, PQ, 1, w.stream);
     dump::WriteDevice("K_z_ref", w.d_K_z_ref, PQ, 1, w.stream);
     dump::WriteDevice("K_z_trn", w.d_K_z_trn, PQ, 1, w.stream);
     dump::WriteDevice("V0_cb", w.d_V0_cb, 2 * PQ, 1, w.stream);
