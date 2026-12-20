@@ -1,6 +1,7 @@
 #pragma once
 
 #include <rcwa_layers.hpp>
+#include <rcwa_dump.hpp> // dump::enabled, dump::Write, dump::Begin, dump::Prepare
 #include <fftw3.h>
 #include <iostream>
 #include <cstdlib>
@@ -37,6 +38,24 @@ inline FftwBuffer MakeFftwBuffer(size_t n)
         std::abort();
     }
     return FftwBuffer(p);
+}
+
+namespace dump
+{
+    template <typename Derived>
+    void WriteEigen(const std::string& name, const Eigen::MatrixBase<Derived>& m)
+    {
+        /*
+        Function that writes any Eigen expression (matrix, vector, diagonal) with dump::Write.
+        The expression is first copied into a column-major Matrix, because views such as
+        V0.diagonal(PQ) are strided and have no contiguous data() to write.
+        Does nothing (no copy) unless this thread's switch is on.
+        */
+        if (!enabled)
+            return;
+        const Matrix tmp = m; // contiguous column-major copy, a vector becomes rows x 1
+        Write(name, tmp.data(), tmp.rows(), tmp.cols());
+    }
 }
 
 // struct that defines the Device properties

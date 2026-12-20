@@ -89,6 +89,14 @@ int main()
     Complex ur_trn(1.0, 0.0);
     RCWAParams params(Nx_harmonics, Ny_harmonics, er_ref, ur_ref, er_trn, ur_trn);
 
+    const bool debug = true;
+    const int debug_target = 0; // index of the wavelength to dump
+
+    if (debug && (debug_target < 0 || debug_target >= num_wavelengths))
+        std::cerr << "warning: debug_target outside the sweep, nothing will be dumped" << '\n';
+    if (debug)
+        dump::Prepare(); // create dump/ once, before the parallel region
+
     // One FFTW plan for every layer, wavelength and thread. FFTW_MEASURE overwrites its arrays while planning,
     // so it plans on scratch buffers; they can be freed afterwards because only fftw_execute_dft is used.
     fftw_plan plan = nullptr;
@@ -125,7 +133,9 @@ int main()
     {
         // Build the source
         const Source source(lambda0_v[i], theta, phi, pte, ptm);
+        dump::Begin(debug && i == debug_target, i);
         const Results results = RCWASolveWavelength(device, tab, i, source, params, plan);
+        dump::Begin(false, -1); // switch the dump off: OpenMP threads, including the main one, outlive the loop
         R_tot[i] = results.R_tot;
         T_tot[i] = results.T_tot;
     }

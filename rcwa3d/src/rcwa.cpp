@@ -466,13 +466,6 @@ ScatteringMatrix RedhefferProduct(const ScatteringMatrix& A, const ScatteringMat
     return ScatteringMatrix(S11, S12, S21, S22);
 }
 
-/*
-EigenvalSolverResults extraction(Eigen::ComplexEigenSolver<Matrix>&& solver)
-{
-    // Return values are constructed directly in the caller's memory frame
-    return EigenvalSolverResults{solver.eigenvalues(), solver.eigenvectors()};
-}
-*/
 
 Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i, const Source& source, const RCWAParams& params, fftw_plan plan)
 {
@@ -498,6 +491,15 @@ Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i
     // Wave vector expansion and gap medium
     ComputeWaveVectors(device, source, params, k_inc, Kx, Ky, Kz_ref, Kz_trn);
     GapMedium(Kx, Ky, W0, V0);
+    // dumps for debugging
+    dump::WriteEigen("K_x", Kx);
+    dump::WriteEigen("K_y", Ky);
+    dump::WriteEigen("K_z_ref", Kz_ref);
+    dump::WriteEigen("K_z_trn", Kz_trn);
+    dump::WriteEigen("V0_cb", V0.diagonal()); // V0(j, j), length 2PQ
+    dump::WriteEigen("V0_lb", V0.diagonal(-PQ)); // V0(j+PQ, j), length PQ
+    dump::WriteEigen("V0_ub", V0.diagonal(PQ)); // V0(j, j+PQ), length PQ
+
     // Initialize S-Matrix for the device
     ScatteringMatrix S_device = SMatrixInit(params.Nx_harmonics, params.Ny_harmonics); // Initialize S_device S-Matrix
     ScatteringMatrix S_layer = ScatteringMatrix(Matrix::Zero(2*PQ, 2*PQ), Matrix::Zero(2*PQ, 2*PQ), Matrix::Zero(2*PQ, 2*PQ), Matrix::Zero(2*PQ, 2*PQ));
@@ -512,8 +514,10 @@ Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i
     {
         layer::build(device.er_desc[layer], device.Nx, device.Ny, device.Lx, device.Ly, values_i, grid.get()); // std::unique_ptr::get() -> return a raw pointer to the data, without giving up ownership
         const Matrix erc = ConvMat(grid.get(), spec.get(), plan, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
+        dump::WriteEigen("erc_l" + std::to_string(layer), erc);
         layer::build(device.ur_desc[layer], device.Nx, device.Ny, device.Lx, device.Ly, values_i, grid.get());
         const Matrix urc = ConvMat(grid.get(), spec.get(), plan, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
+        dump::WriteEigen("urc_l" + std::to_string(layer), urc);
 
         S_layer = SMatrixLayer(erc, urc, device.t[layer], source, params, Kx, Ky, W0, V0);
         S_device = RedhefferProduct(S_device, S_layer);
