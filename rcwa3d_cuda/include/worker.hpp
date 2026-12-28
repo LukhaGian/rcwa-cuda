@@ -31,7 +31,7 @@ struct StreamWorker
     WorkerSizes sizes{}; // set in InitWorker, fixed for the worker's lifetime
     int gpu{}; // worker's assigned GPU
     int num_solved{0}; // no. of wavelengths solved by the worker
-    bool debug{false}; // debug flag. true: InitWorker allocates the h_* debug buffers and RunWorker may fill them
+    bool debug{false}; // debug flag. true: RunWorker turns the dumps on for debug_target
     cudaStream_t stream{};
     cufftHandle plan{}; // bound to stream in InitWorker
     cublasHandle_t blas{}; // bound to stream in InitWorker
@@ -41,22 +41,6 @@ struct StreamWorker
     size_t convMat_bytes{}; // PQ * PQ * num_layers cuda_Complex_d values
     size_t wave_vector_bytes{}; // PQ cuda_Complex_d values
     size_t S_block_bytes{}; // 2PQ * 2PQ cuda_Complex_d values (one S-matrix block)
-    // pinned host buffers
-    cuda_Complex_d* h_erc{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_urc{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_K_x{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_K_y{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_K_z{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_K_z_ref{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_K_z_trn{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_V0_cb{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_V0_lb{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_V0_ub{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_S11_acc{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_S21_acc{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_S11_layer{}; // testing only: nullptr unless debug flag
-    cuda_Complex_d* h_S12_layer{}; // testing only: nullptr unless debug flag
-    int debug_wavelength{-1}; // index of the wavelength stored in the h_* debug buffers
     // device work buffers
     cuda_Complex_d* d_er{};
     cuda_Complex_d* d_ur{};

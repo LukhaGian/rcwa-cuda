@@ -80,71 +80,6 @@ static void CheckProblem(const WorkerSizes& sz, const Device& device, const Valu
     }
 }
 
-static void MallocHostDebug(StreamWorker& w)
-{
-    /*
-    Function that allocates debug buffers on host side.
-    */
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_erc), w.convMat_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_urc), w.convMat_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_x), w.wave_vector_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_y), w.wave_vector_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z), w.wave_vector_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_ref), w.wave_vector_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_K_z_trn), w.wave_vector_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_cb), 2 * w.wave_vector_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_lb), w.wave_vector_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_V0_ub), w.wave_vector_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S11_acc), w.S_block_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S21_acc), w.S_block_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S11_layer), w.S_block_bytes));
-    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_S12_layer), w.S_block_bytes));
-}
-
-static void DebugCopy(StreamWorker& w)
-{
-    /*
-    Function that makes the host copies for debugging.
-    Debug buffers must be allocated.
-    */
-    CHECK(cudaMemcpyAsync(w.h_erc, w.d_erc, w.convMat_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_urc, w.d_urc, w.convMat_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_K_x, w.d_K_x, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_K_y, w.d_K_y, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_K_z, w.d_K_z, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_K_z_ref, w.d_K_z_ref, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_K_z_trn, w.d_K_z_trn, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_V0_cb, w.d_V0_cb, 2 * w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_V0_lb, w.d_V0_lb, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_V0_ub, w.d_V0_ub, w.wave_vector_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_S11_acc, w.d_S11_acc, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_S21_acc, w.d_S21_acc, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_S11_layer, w.d_S11_layer, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
-    CHECK(cudaMemcpyAsync(w.h_S12_layer, w.d_S12_layer, w.S_block_bytes, cudaMemcpyDeviceToHost, w.stream));
-}
-
-static void FreeHostDebug(StreamWorker& w)
-{
-    /*
-    Function that frees debug buffers on host side.
-    cudaFreeHost since we are using pinned memory host side: nullptr is fine.
-    */
-    CHECK(cudaFreeHost(w.h_S11_acc));
-    CHECK(cudaFreeHost(w.h_S21_acc));
-    CHECK(cudaFreeHost(w.h_S11_layer));
-    CHECK(cudaFreeHost(w.h_S12_layer));
-    CHECK(cudaFreeHost(w.h_V0_ub));
-    CHECK(cudaFreeHost(w.h_V0_lb));
-    CHECK(cudaFreeHost(w.h_V0_cb));
-    CHECK(cudaFreeHost(w.h_K_z_trn));
-    CHECK(cudaFreeHost(w.h_K_z_ref));
-    CHECK(cudaFreeHost(w.h_K_z));
-    CHECK(cudaFreeHost(w.h_K_y));
-    CHECK(cudaFreeHost(w.h_K_x));
-    CHECK(cudaFreeHost(w.h_urc));
-    CHECK(cudaFreeHost(w.h_erc));
-}
-
 static void MallocDeviceWork(StreamWorker& w)
 {
     /*
@@ -262,8 +197,6 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     CHECK(cusolverDnCreate(&w.solver));
     CHECK(cusolverDnSetStream(w.solver, w.stream));
 
-    if (w.debug) // Allocate debug pinned host buffers
-        MallocHostDebug(w);
     
     // Allocate device work buffers
     MallocDeviceWork(w);
@@ -352,7 +285,6 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
     w.num_values = table.num_values; // get the number of values of the loaded table, potentially smaller than the preallocated w.sizes.max_values
     w.num_wavelengths = table.num_wavelengths;
     w.num_solved = 0;
-    w.debug_wavelength = -1; // no wavelength saved yet in this run
 
     while (true)
     {
@@ -363,11 +295,6 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
         dump::Begin(w.debug && i == debug_target, i);
         SolveWavelength(w, i, device, source, params);
 
-        if (w.debug && i == debug_target)
-        {
-            DebugCopy(w);
-            w.debug_wavelength = i;
-        }
         CHECK(cudaStreamSynchronize(w.stream)); // wavelength i is complete
         ++w.num_solved;
     }
@@ -385,7 +312,6 @@ void DestroyWorker(StreamWorker& w)
     CHECK(cudaStreamSynchronize(w.stream)); // nothing may still be using the buffers
     FreeDeviceProblem(w);
     FreeDeviceWork(w);
-    FreeHostDebug(w);
     // cuSolver
     CHECK(cusolverDnDestroy(w.solver));
     // cuBLAS
