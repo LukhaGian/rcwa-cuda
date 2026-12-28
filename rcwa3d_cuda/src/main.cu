@@ -6,6 +6,7 @@
 #include <thread> // for std::thread
 #include <functional> // for std::ref and std::cref, avoid expensive copies 
 #include <chrono> // timing
+#include <iomanip>
 
 int main()
 {
@@ -147,6 +148,28 @@ int main()
 
 
     std::cout << "wall_s: " << wall_s << '\n';
+
+    for (int k = 0; k < num_workers; ++k)
+    {
+        const StageTimer& t = workers[k].timer;
+        if (t.num_timed == 0)
+        {
+            std::cout << "worker " << k << ": no timed wavelengths" << '\n';
+            continue;
+        }
+        double sum_ms = 0.0;
+        for (int s = 0; s < NUM_STAGES; ++s)
+            sum_ms += t.stage_ms[s];
+        std::cout << "worker " << k << " (GPU " << workers[k].gpu << "), " << t.num_timed
+                << " timed wavelengths, mean ms per wavelength:" << '\n' << std::fixed;
+        for (int s = 0; s < NUM_STAGES; ++s)
+            std::cout << "  " << std::left << std::setw(14) << stage_names[s] << std::right
+                    << std::setw(12) << std::setprecision(3) << t.stage_ms[s] / t.num_timed
+                    << std::setw(8) << std::setprecision(1) << 100.0 * t.stage_ms[s] / sum_ms << " %" << '\n';
+        std::cout << "  stages " << std::setprecision(3) << sum_ms / t.num_timed
+                << ", wall " << t.wall_ms / t.num_timed
+                << ", gap " << (t.wall_ms - sum_ms) / t.num_timed << '\n';
+    }
 
     // Destroy workers
     for (auto& w : workers)

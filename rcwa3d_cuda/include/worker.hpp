@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rcwa_cuda.hpp"
+#include "stage_timer.hpp"
 #include <atomic> // thread-safe atomic operations
 
 // struct that defines what a worker is bound to: dimensions and capacities, no geometry or materials
@@ -36,6 +37,7 @@ struct StreamWorker
     cufftHandle plan{}; // bound to stream in InitWorker
     cublasHandle_t blas{}; // bound to stream in InitWorker
     cusolverDnHandle_t solver{}; // bound to stream in InitWorker
+    StageTimer timer{};
     // byte sizes
     size_t fft_bytes{}; // Nx * Ny * num_layers cuda_Complex_d values
     size_t convMat_bytes{}; // PQ * PQ * num_layers cuda_Complex_d values

@@ -5,6 +5,7 @@
 #include <initializer_list> // passing a braced list of values to constructors and functions
 #include <cmath>
 #include <complex>
+#include <chrono>
 
 WorkerSizes MakeSizes(const Device& device, const RCWAParams& params, const ValueTable& table)
 {
@@ -165,6 +166,7 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     w.debug = debug;
     // Set device
     CHECK(cudaSetDevice(w.gpu));
+    CreateTimer(w.timer, NUM_STAGES + 1);
     // Create a non-blocking stream wrt legacy default stream
     CHECK(cudaStreamCreateWithFlags(&w.stream, cudaStreamNonBlocking));
     // Set RCWA's dimensions
@@ -196,8 +198,6 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     // cuSolver
     CHECK(cusolverDnCreate(&w.solver));
     CHECK(cusolverDnSetStream(w.solver, w.stream));
-
-    
     // Allocate device work buffers
     MallocDeviceWork(w);
 
@@ -219,12 +219,15 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
     const int PQ = (2 * w.sizes.Nx_harmonics + 1) * Q;
 
     const cuda_Complex_d* values_i = w.d_values + static_cast<size_t>(i) * w.num_values; // row i, w.d_values points to first element
+    Mark(w.timer, STAGE_BUILD_LAYERS, w.stream);
     // Build the layers
     BuildLayers_cu(w.d_er_desc, w.d_ur_desc, values_i, w.d_er, w.d_ur,
                     Nx, Ny, w.sizes.num_layers, device.Lx, device.Ly, w.stream);
+    Mark(w.timer, STAGE_CONV_MAT, w.stream);
     // Convolution
     convMat_cu(w.plan, w.d_er, w.d_ur, w.d_erc, w.d_urc, Nx, Ny, 
                 w.sizes.num_layers, w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
+    Mark(w.timer, STAGE_WAVE_VECTOR, w.stream);
     // Compute incidence vector for the given wavelength
     Complex n_inc = std::sqrt(params.er_ref * params.ur_ref); // refractive index
     Real sin_theta = std::sin(source.theta[i]);
@@ -240,10 +243,12 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
     WaveVector_cu(w.d_K_x, w.d_K_y, w.d_K_z, w.d_K_z_ref, w.d_K_z_trn, k_x_inc, k_y_inc,
                     source.lambda0[i] / device.Lx, source.lambda0[i] / device.Ly, ur_er_ref, ur_er_trn, 
                     w.sizes.Nx_harmonics, w.sizes.Ny_harmonics, Q, PQ, w.stream);
+    Mark(w.timer, STAGE_GAP_MEDIUM, w.stream);
     // Gap Medium
     GapMedium_cu(w.d_V0_cb, w.d_V0_lb, w.d_V0_ub, w.d_K_x, w.d_K_y, w.d_K_z, PQ, w.stream);
 
     // WIP: layer S-matrices, R/T for wavelength i
+    Mark(w.timer, STAGE_END, w.stream);
 
     // Dumps for debug_target only (no-op otherwise)
     for (int l = 0; l < w.sizes.num_layers; ++l)
@@ -293,9 +298,12 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
             break;
 
         dump::Begin(w.debug && i == debug_target, i);
+        const auto t0 = std::chrono::steady_clock::now();
         SolveWavelength(w, i, device, source, params);
 
         CHECK(cudaStreamSynchronize(w.stream)); // wavelength i is complete
+        const double wall_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        Collect(w.timer, wall_ms, w.num_solved > 0 && !(w.debug && i == debug_target)); // skip warm-up and the dump wavelength
         ++w.num_solved;
     }
 }
@@ -318,6 +326,8 @@ void DestroyWorker(StreamWorker& w)
     CHECK(cublasDestroy(w.blas));
     // cuFFT plan
     CHECK(cufftDestroy(w.plan));
+    // Timer
+    DestroyTimer(w.timer);
     CHECK(cudaStreamDestroy(w.stream)); // last to be destroyed: the handles were bound to it
     w = StreamWorker{}; // new default worker
 }
