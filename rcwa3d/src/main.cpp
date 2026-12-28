@@ -44,8 +44,8 @@ int main()
     int Nx = 2048; // make sure it's always even
     int Ny = 2048;
 
-    int Nx_harmonics = 2;
-    int Ny_harmonics = 2;
+    int Nx_harmonics = 10;
+    int Ny_harmonics = 10;
 
 
     Real Lx = 1.0; // unit cell dimension along X axis
@@ -64,7 +64,7 @@ int main()
     
     ValueTable tab{static_cast<int>(values.size()), num_wavelengths, table};
 
-    // Build the device layers' descriuptors
+    // Build the device layers' descriptors
     ShapeDesc er_0{SHAPE_TRIANGLE, 0.7, -1.0, -1.0, dx, dy, 1, 3};
     ShapeDesc er_1{SHAPE_X, -1.0, -1.0, -1.0, dx, dy, 1, 3};
     ShapeDesc er_2{SHAPE_UNIFORM, -1.0, -1.0, -1.0, dx, dy, 0, 0};
