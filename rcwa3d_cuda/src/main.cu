@@ -52,7 +52,6 @@ int main()
     int Nx_harmonics = 10;
     int Ny_harmonics = 10;
 
-
     Real Lx = 1.0; // unit cell dimension along x axis
     Real Ly = 1.0; // unit cell dimension along y axis
 
@@ -72,7 +71,7 @@ int main()
     //table.values[table.num_values * debug_target + 1] = Complex(4.0, 0.0);
 
     if (debug && (debug_target < 0 || debug_target >= num_wavelengths))
-        std::cerr << "warning: debug_target outside the sweep, nothing will dumped" << '\n';
+        std::cerr << "warning: debug_target outside the sweep, nothing will be dumped" << '\n';
 
     // Define the device layers
     ShapeDesc er_0{SHAPE_TRIANGLE, 0.7, -1.0, -1.0, dx, dy, 1, 3};
