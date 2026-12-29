@@ -506,6 +506,8 @@ Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i
     ScatteringMatrix S_ref = SMatrixReflection(params, Kx, Ky, Kz_ref, W0, V0, W_ref);
     // Transmission
     ScatteringMatrix S_trn = SMatrixTransmission(params, Kx, Ky, Kz_trn, W0, V0, W_trn);
+    dump::WriteEigen("S11_trn", S_trn.S11);
+    dump::WriteEigen("S21_trn", S_trn.S21);
 
     Mark(clock, STAGE_REDHEFFER);
     ScatteringMatrix S_global = RedhefferProduct(S_ref, S_device);
