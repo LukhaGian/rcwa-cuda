@@ -301,6 +301,24 @@ static __device__ inline void StoreBlock(cuda_Complex_d* S, const Mat2& M, int m
     S[(m + PQ) * ld + (m + PQ)] = ToCu(M.d); // (m+PQ, m+PQ)
 }
 
+void SMatrixTransmission_cu(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
+                            const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub,
+                            const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z_trn,
+                            Complex ur_trn, Complex er_trn, int PQ, cudaStream_t stream)
+{
+    /*
+    Function that writes S11 and S21 of the transmission-side S-matrix into dense column-major 2PQ x 2PQ blocks:
+    the start of the bottom-up accumulation.
+    */
+    const size_t block_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(2 * PQ) * (2 * PQ);
+    CHECK(cudaMemsetAsync(d_S11, 0, block_bytes, stream)); // all-zero bits are 0.0 + 0.0i
+    CHECK(cudaMemsetAsync(d_S21, 0, block_bytes, stream));
+    const int blocks = (PQ + 255) / 256;
+    SMatrixTrn<<<blocks, 256, 0, stream>>>(d_S11, d_S21, d_V0_cb, d_V0_lb, d_V0_ub, d_K_x, d_K_y, d_K_z_trn,
+                                           ToCuda(ur_trn), ToCuda(er_trn), PQ);
+    CHECK(cudaGetLastError());
+}
+
 __global__ void SMatrixTrn(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
                            const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub,
                            const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z_trn,
@@ -308,7 +326,9 @@ __global__ void SMatrixTrn(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
 {
     /*
     Kernel that computes S11 and S21 of the transmission-side S-matrix, one harmonic per thread.
-    W0 = W_trn = I, and V0, V_trn are 2x2 blocks of diagonals, so the formulas split into PQ independent 2x2 problems.
+    W0 = W_trn = I, and V0, V_trn are 2x2 blocks of diagonals, so the formulas split into PQ independent 2x2 problems, since
+    given V PQ-banded matrix, we have that V = P D P^T, with P otrhogonal (P^T = P^-1) permutation matrix and D block diagonal (2x2 blocks) matrix (one block for each harmonic).
+    Then V^-1 = (P D P^T)^-1 = (P^T)^-1 D^-1 P^-1 = P D^-1 P^T, where the inverse D^-1 can be computed per block in a closed form.
     The caller zeroes d_S11 and d_S21: only 4 entries per harmonic are non-zero.
     */
     const int m = blockIdx.x * blockDim.x + threadIdx.x;
@@ -336,22 +356,4 @@ __global__ void SMatrixTrn(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
 
     StoreBlock(d_S11, B * A_inv, m, PQ); // CPU: (A^T \ B^T)^T
     StoreBlock(d_S21, 2.0 * A_inv, m, PQ); // CPU: A \ 2I
-}
-
-void SMatrixTransmission_cu(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
-                            const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub,
-                            const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z_trn,
-                            Complex ur_trn, Complex er_trn, int PQ, cudaStream_t stream)
-{
-    /*
-    Function that writes S11 and S21 of the transmission-side S-matrix into dense column-major 2PQ x 2PQ blocks:
-    the start of the bottom-up accumulation.
-    */
-    const size_t block_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(2 * PQ) * (2 * PQ);
-    CHECK(cudaMemsetAsync(d_S11, 0, block_bytes, stream)); // all-zero bits are 0.0 + 0.0i
-    CHECK(cudaMemsetAsync(d_S21, 0, block_bytes, stream));
-    const int blocks = (PQ + 255) / 256;
-    SMatrixTrn<<<blocks, 256, 0, stream>>>(d_S11, d_S21, d_V0_cb, d_V0_lb, d_V0_ub, d_K_x, d_K_y, d_K_z_trn,
-                                           ToCuda(ur_trn), ToCuda(er_trn), PQ);
-    CHECK(cudaGetLastError());
 }
