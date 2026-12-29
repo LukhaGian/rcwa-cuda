@@ -1,7 +1,8 @@
 #pragma once
 
-#include <rcwa_layers.hpp>
-#include <rcwa_dump.hpp> // dump::enabled, dump::Write, dump::Begin, dump::Prepare
+#include "rcwa_layers.hpp"
+#include "rcwa_dump.hpp" // dump::enabled, dump::Write, dump::Begin, dump::Prepare
+#include "stage_clock.hpp"
 #include <fftw3.h>
 #include <iostream>
 #include <cstdlib>
@@ -158,7 +159,7 @@ ScatteringMatrix SMatrixInit(int Nx_harmonics, int Ny_harmonics);
 
 // Iteration per layer (build eigen value problem per layer), compute the S-matrix for each layer, and combine them using Redheffer product wrt S_device
 ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickness, const Source& source, const RCWAParams& params,
-                              const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0);
+                              const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0, StageClock& clock);
 // Compute Reflection Side Connection SMatrix, ie S_ref
 ScatteringMatrix SMatrixReflection(const RCWAParams& params, const Vector& Kx, const Vector& Ky, Vector& Kz_ref, const Matrix& W0, const Matrix& V0, Matrix& W_ref);
 
@@ -176,7 +177,7 @@ void ComputeTransmittedField(const RCWAParams& params, const ScatteringMatrix& S
 Results ComputeDiffractionEfficiencies(const RCWAParams& params, const Vector& r, const Vector& t, const std::vector<Complex>& k_inc, const Vector& Kz_ref, const Vector& Kz_trn);
 
 // Main RCWA Solver function
-Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i, const Source& source, const RCWAParams& params, fftw_plan plan);
+Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i, const Source& source, const RCWAParams& params, fftw_plan plan, StageClock& clock);
 
 // Utility functions
 // ======================================================================================

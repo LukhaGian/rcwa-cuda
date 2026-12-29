@@ -87,22 +87,8 @@ void ComputeWaveVectors(const Device& device, const Source& source, const RCWAPa
 
     Kx = Kx_tilde.reshaped();
     Ky = Ky_tilde.reshaped();
-    Kz_ref = k_z_ref.reshaped(); // a little bit of inconsistency
+    Kz_ref = k_z_ref.reshaped();
     Kz_trn = k_z_trn.reshaped();
-    /*
-    std::cout << "----------------------------------------" << '\n';
-    std::cout << "Kx" <<'\n';
-    std::cout << Kx << '\n';
-    std::cout << "----------------------------------------" << '\n';
-    std::cout << "Ky" <<'\n';
-    std::cout << Ky << '\n';
-    std::cout << "----------------------------------------" << '\n';
-    std::cout << "Kz_ref" <<'\n';
-    std::cout << Kz_ref << '\n';
-    std::cout << "----------------------------------------" << '\n';
-    std::cout << "Kz_trn" <<'\n';
-    std::cout << Kz_trn << '\n';
-    */
     // NOTE: REMEMBER TO USE THE VECTORS Kx, Ky, Kz_ref AND Kz_trn WITH THE CALL .asDiagonal() (used as diagonal matrices)
 }
 
@@ -135,20 +121,6 @@ void GapMedium(const Vector& Kx, const Vector& Ky, Matrix& W0, Matrix& V0)
     {
         V0.col(j) = Q.col(j) / lambda(j); // potential division by 0...
     }
-    /*
-    std::cout << "----------------------------------------" << '\n';
-    std::cout << "V0_cb" <<'\n';
-    for (int i = 0; i < V0.cols(); ++i)
-        std::cout << V0(i,i) << '\n';
-    std::cout << "----------------------------------------" << '\n';
-    std::cout << "V0_lb" <<'\n';
-    for (int i = 0; i < block_size; ++i)
-        std::cout << V0(i+block_size,i) << '\n';
-    std::cout << "----------------------------------------" << '\n';
-    std::cout << "V0_ub" <<'\n';
-    for (int i = 0; i < block_size; ++i)
-        std::cout << V0(i,i+block_size) << '\n';
-    */
 }
 
 
@@ -171,7 +143,7 @@ ScatteringMatrix SMatrixInit(int Nx_harmonics, int Ny_harmonics)
 
 
 ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickness, const Source& source, const RCWAParams& params,
-                              const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0)
+                              const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0, StageClock& clock)
 {
     /*
     Function that computes the layer scattering matrix for the given ith layer.
@@ -210,11 +182,7 @@ ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickne
 
     // solve eigenvalue problem Omega2 * x = lambda * x
     
-    // Eigen ComplexEigenSolver
-    //Eigen::ComplexEigenSolver<Matrix> solver(Omega2);
-    //if (solver.info() != Eigen::Success) abort();
-    //auto [lambda2, W_i] = extraction(std::move(solver));
-    
+    Mark(clock, STAGE_LAYER_EIG); // mark the time for eigenvalue solve
     // LAPACK zgeev (right eigenvectors only)
     const lapack_int n = 2 * PQ;
     Vector lambda2(n);
@@ -226,6 +194,7 @@ ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickne
                                           reinterpret_cast<lapack_complex_double*>(VL.data()), 1,
                                           reinterpret_cast<lapack_complex_double*>(W_i.data()), n);
     if (info != 0) abort();
+    Mark(clock, STAGE_LAYER_SMATRIX); // subsequent operations are part of SMatrix, not Eigen solve
     
     auto lambda = unsigned_sqrt(lambda2.array()); // custom correct branch of sqrt enforced via unsigned_sqrt
 
@@ -467,7 +436,7 @@ ScatteringMatrix RedhefferProduct(const ScatteringMatrix& A, const ScatteringMat
 }
 
 
-Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i, const Source& source, const RCWAParams& params, fftw_plan plan)
+Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i, const Source& source, const RCWAParams& params, fftw_plan plan, StageClock& clock)
 {
     /*
     Function that solves the RCWA problem for a given wavelength and returns the diffraction efficiencies.
@@ -488,9 +457,13 @@ Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i
     Matrix W_ref = Matrix::Zero(2*PQ, 2*PQ);
     Matrix W_trn = Matrix::Zero(2*PQ, 2*PQ);
 
-    // Wave vector expansion and gap medium
+    Mark(clock, STAGE_WAVE_VECTOR);
+    // Wave vector expansion
     ComputeWaveVectors(device, source, params, k_inc, Kx, Ky, Kz_ref, Kz_trn);
+    Mark(clock, STAGE_GAP_MEDIUM);
+    // Gap Medium
     GapMedium(Kx, Ky, W0, V0);
+    Mark(clock, STAGE_END); // dumps and setup (SMatrixInit, buffers) are not stages
     // dumps for debugging
     dump::WriteEigen("K_x", Kx);
     dump::WriteEigen("K_y", Ky);
@@ -512,24 +485,33 @@ Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i
 
     for (int layer = 0; layer < device.num_layers; ++layer)
     {
+        Mark(clock, STAGE_BUILD_LAYERS);
         layer::build(device.er_desc[layer], device.Nx, device.Ny, device.Lx, device.Ly, values_i, grid.get()); // std::unique_ptr::get() -> return a raw pointer to the data, without giving up ownership
+        Mark(clock, STAGE_CONV_MAT);
         const Matrix erc = ConvMat(grid.get(), spec.get(), plan, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
-        dump::WriteEigen("erc_l" + std::to_string(layer), erc);
+        dump::WriteEigen("erc_l" + std::to_string(layer), erc); // no-op except on debug_target, which is not timed
+        Mark(clock, STAGE_BUILD_LAYERS);
         layer::build(device.ur_desc[layer], device.Nx, device.Ny, device.Lx, device.Ly, values_i, grid.get());
+        Mark(clock, STAGE_CONV_MAT);
         const Matrix urc = ConvMat(grid.get(), spec.get(), plan, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
-        dump::WriteEigen("urc_l" + std::to_string(layer), urc);
+        dump::WriteEigen("urc_l" + std::to_string(layer), urc); // no-op except on debug_target, which is not timed
 
-        S_layer = SMatrixLayer(erc, urc, device.t[layer], source, params, Kx, Ky, W0, V0);
+        Mark(clock, STAGE_LAYER_SMATRIX);
+        S_layer = SMatrixLayer(erc, urc, device.t[layer], source, params, Kx, Ky, W0, V0, clock);
+        Mark(clock, STAGE_REDHEFFER);
         S_device = RedhefferProduct(S_device, S_layer);
     }
-    //std::cout << "Reflection" << '\n';
+    Mark(clock, STAGE_REF_TRN);
+    // Reflection
     ScatteringMatrix S_ref = SMatrixReflection(params, Kx, Ky, Kz_ref, W0, V0, W_ref);
-    //std::cout << "Transmission" << '\n';
+    // Transmission
     ScatteringMatrix S_trn = SMatrixTransmission(params, Kx, Ky, Kz_trn, W0, V0, W_trn);
 
+    Mark(clock, STAGE_REDHEFFER);
     ScatteringMatrix S_global = RedhefferProduct(S_ref, S_device);
     S_global = RedhefferProduct(S_global, S_trn);
 
+    Mark(clock, STAGE_FIELDS);
     Vector csrc(2*PQ);
     ComputeSourceModeCoeff(source, params, k_inc, W_ref, csrc);
     Vector r = Vector::Zero(3*PQ);
@@ -538,6 +520,7 @@ Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i
     ComputeTransmittedField(params, S_global, csrc, Kx, Ky, Kz_trn, W_trn, t);
 
     Results results = ComputeDiffractionEfficiencies(params, r, t, k_inc, Kz_ref, Kz_trn);
+    Mark(clock, STAGE_END);
 
     return results;
 }

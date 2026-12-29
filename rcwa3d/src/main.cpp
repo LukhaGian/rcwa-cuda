@@ -115,10 +115,13 @@ int main()
     }
 
 
-    
+    // Results
     std::vector<Real> R_tot(num_wavelengths, -1.0);
     std::vector<Real> T_tot(num_wavelengths, -1.0);
 
+    // Timing
+    std::vector<StageTimes> stage_ms(num_wavelengths); // one entry per wavelength: each iteration writes only its own
+    std::vector<double> wall_ms(num_wavelengths, 0.0);
     const auto wall_start = std::chrono::steady_clock::now();
     /*
     Parallelize the wavelength sweep using OpenMP:
@@ -134,7 +137,11 @@ int main()
         // Build the source
         const Source source(lambda0_v[i], theta, phi, pte, ptm);
         dump::Begin(debug && i == debug_target, i);
-        const Results results = RCWASolveWavelength(device, tab, i, source, params, plan);
+        StageClock clock{};
+        const auto t0 = std::chrono::steady_clock::now();
+        const Results results = RCWASolveWavelength(device, tab, i, source, params, plan, clock);
+        wall_ms[i] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        stage_ms[i] = clock.ms;
         dump::Begin(false, -1); // switch the dump off: OpenMP threads, including the main one, outlive the loop
         R_tot[i] = results.R_tot;
         T_tot[i] = results.T_tot;
@@ -144,6 +151,35 @@ int main()
     for (int i = 0; i < num_wavelengths; ++i)
         std::cout << "lambda = " << std::fixed << std::setprecision(8) << lambda0_v[i] << ": R + T = " << R_tot[i] << " + " << T_tot[i] << " = " << R_tot[i] + T_tot[i] << '\n';
     std::cout << "Wall time: " << wall_s << " s" << '\n';
+
+    // Stage means over the timed wavelengths: all except debug_target
+    StageTimes sum_ms{};
+    double sum_wall_ms = 0.0;
+    int num_timed = 0;
+    for (int i = 0; i < num_wavelengths; ++i)
+    {
+        if (debug && i == debug_target)
+            continue;
+        for (int s = 0; s < NUM_STAGES; ++s)
+            sum_ms[s] += stage_ms[i][s];
+        sum_wall_ms += wall_ms[i];
+        ++num_timed;
+    }
+    if (num_timed > 0)
+    {
+        double stages_ms = 0.0;
+        for (int s = 0; s < NUM_STAGES; ++s)
+            stages_ms += sum_ms[s];
+        std::cout << num_timed << " timed wavelengths, mean ms per wavelength (one thread):" << '\n' << std::fixed;
+        for (int s = 0; s < NUM_STAGES; ++s)
+            std::cout << "  " << std::left << std::setw(14) << stage_names[s] << std::right
+                      << std::setw(12) << std::setprecision(3) << sum_ms[s] / num_timed
+                      << std::setw(8) << std::setprecision(1) << 100.0 * sum_ms[s] / stages_ms << " %" << '\n';
+        std::cout << "  stages " << std::setprecision(3) << stages_ms / num_timed
+                  << ", wall " << sum_wall_ms / num_timed
+                  << ", gap " << (sum_wall_ms - stages_ms) / num_timed << '\n'; // latency measure
+    }
+    std::cout << "throughput: " << std::setprecision(3) << 1000.0 * wall_s / num_wavelengths << " ms per wavelength" << '\n'; // throughput measure
 
     return 0;
 }
