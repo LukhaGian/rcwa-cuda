@@ -1,5 +1,8 @@
 #include "rcwa_cuda.hpp"
 
+using cplx = cuda::std::complex<Real>;
+
+
 
 void BuildLayers_cu(const ShapeDesc* d_er_desc, const ShapeDesc* d_ur_desc, const cuda_Complex_d* d_values,
                     cuda_Complex_d* d_er, cuda_Complex_d* d_ur, int Nx, int Ny, int num_layers, Real Lx, Real Ly, cudaStream_t stream)
@@ -160,6 +163,16 @@ void GapMedium_cu(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex
     CHECK(cudaGetLastError());
 }
 
+static __device__ inline cplx ToCplx(cuda_Complex_d z) 
+{
+    return cplx(z.x, z.y);
+}
+
+static __device__ inline cuda_Complex_d ToCu(cplx z) 
+{
+    return make_cuDoubleComplex(z.real(), z.imag());
+}
+
 static __device__ inline cuda_Complex_d cuSquare(cuda_Complex_d z)
 {
     /*
@@ -176,9 +189,9 @@ static __device__ inline cuda_Complex_d cuUnsignedSqrt(cuda_Complex_d z)
     */
     if (z.y == 0.0)
         return (z.x >= 0.0) ? make_cuDoubleComplex(sqrt(z.x), 0.0) : make_cuDoubleComplex(0.0, sqrt(-z.x)); //sqrt for double works
-    cuda::std::complex<Real> z_v(z.x, z.y);
+    cplx z_v = ToCplx(z);
     z_v = cuda::std::sqrt(z_v); // sqrt for complex
-    return make_cuDoubleComplex(z_v.real(), z_v.imag());
+    return ToCu(z_v);
 }
 
 __global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
@@ -237,4 +250,108 @@ __global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda
         d_V0_lb[idx] = cuCmul(cuCsub(cuSquare(K_y_ent), make_cuDoubleComplex(1.0, 0.0)), inv_i_K_z);
         d_V0_ub[idx] = cuCmul(cuCsub(make_cuDoubleComplex(1.0, 0.0), cuSquare(K_x_ent)), inv_i_K_z);
     }
+}
+
+// 2x2 complex matrix [[a, b], [c, d]]: the block of one harmonic in a 2x2-block-diagonal matrix
+struct Mat2
+{
+    cplx a, b, c, d;
+};
+
+static __device__ inline Mat2 operator+(const Mat2& L, const Mat2& R) 
+{
+    return Mat2{L.a + R.a, L.b + R.b, L.c + R.c, L.d + R.d};
+}
+
+static __device__ inline Mat2 operator-(const Mat2& L, const Mat2& R) 
+{
+    return Mat2{L.a - R.a, L.b - R.b, L.c - R.c, L.d - R.d};
+}
+
+static __device__ inline Mat2 operator*(Real s, const Mat2& M) 
+{
+    return Mat2{s * M.a, s * M.b, s * M.c, s * M.d};
+}
+
+static __device__ inline Mat2 operator*(const Mat2& L, const Mat2& R)
+{
+    return Mat2{L.a * R.a + L.b * R.c, L.a * R.b + L.b * R.d,
+                L.c * R.a + L.d * R.c, L.c * R.b + L.d * R.d};
+}
+
+static __device__ inline Mat2 Inverse(const Mat2& M)
+{
+    /*
+    Inline function that inverts a 2x2 matrix in closed form.
+    */
+    const cplx inv_det = 1.0 / (M.a * M.d - M.b * M.c);
+    return Mat2{M.d * inv_det, -M.b * inv_det, -M.c * inv_det, M.a * inv_det};
+}
+
+static __device__ inline void StoreBlock(cuda_Complex_d* S, const Mat2& M, int m, int PQ)
+{
+    /*
+    Inline function that writes the 2x2 block of harmonic m into a column-major 2PQ x 2PQ matrix:
+    entry (r, c) is at c * 2PQ + r. The largest index is (2PQ)^2 - 1, so int is enough up to about 75 harmonics per dimension.
+    */
+    const int ld = 2 * PQ;
+    S[m * ld + m] = ToCu(M.a); // (m, m)
+    S[(m + PQ) * ld + m] = ToCu(M.b); // (m, m+PQ)
+    S[m * ld + (m + PQ)] = ToCu(M.c); // (m+PQ, m)
+    S[(m + PQ) * ld + (m + PQ)] = ToCu(M.d); // (m+PQ, m+PQ)
+}
+
+__global__ void SMatrixTrn(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
+                           const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub,
+                           const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z_trn,
+                           cuda_Complex_d ur_trn, cuda_Complex_d er_trn, int PQ)
+{
+    /*
+    Kernel that computes S11 and S21 of the transmission-side S-matrix, one harmonic per thread.
+    W0 = W_trn = I, and V0, V_trn are 2x2 blocks of diagonals, so the formulas split into PQ independent 2x2 problems.
+    The caller zeroes d_S11 and d_S21: only 4 entries per harmonic are non-zero.
+    */
+    const int m = blockIdx.x * blockDim.x + threadIdx.x;
+    if (m >= PQ)
+        return;
+
+    const cplx kx = ToCplx(d_K_x[m]);
+    const cplx ky = ToCplx(d_K_y[m]);
+    const cplx kz = ToCplx(d_K_z_trn[m]);
+    const cplx ur = ToCplx(ur_trn);
+    const cplx urer = ur * ToCplx(er_trn); // as on the CPU: not conjugated, unlike K_z_trn
+
+    // V0 of harmonic m, from its three bands
+    const Mat2 V0{ToCplx(d_V0_cb[m]), ToCplx(d_V0_ub[m]), ToCplx(d_V0_lb[m]), ToCplx(d_V0_cb[m + PQ])};
+    // V_trn = Q_trn / (ur_trn * j kz_trn): both columns of harmonic m share the eigenvalue j kz_trn
+    const cplx inv_lambda = 1.0 / (ur * cplx(0.0, 1.0) * kz);
+    const Mat2 V_trn{kx * ky * inv_lambda, (urer - kx * kx) * inv_lambda,
+                     (ky * ky - urer) * inv_lambda, -kx * ky * inv_lambda};
+
+    const Mat2 I{cplx(1.0), cplx(0.0), cplx(0.0), cplx(1.0)};
+    const Mat2 X = Inverse(V0) * V_trn; // V0^-1 V_trn (W0^-1 W_trn = I)
+    const Mat2 A = I + X;
+    const Mat2 B = I - X;
+    const Mat2 A_inv = Inverse(A);
+
+    StoreBlock(d_S11, B * A_inv, m, PQ); // CPU: (A^T \ B^T)^T
+    StoreBlock(d_S21, 2.0 * A_inv, m, PQ); // CPU: A \ 2I
+}
+
+void SMatrixTransmission_cu(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
+                            const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub,
+                            const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z_trn,
+                            Complex ur_trn, Complex er_trn, int PQ, cudaStream_t stream)
+{
+    /*
+    Function that writes S11 and S21 of the transmission-side S-matrix into dense column-major 2PQ x 2PQ blocks:
+    the start of the bottom-up accumulation.
+    */
+    const size_t block_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(2 * PQ) * (2 * PQ);
+    CHECK(cudaMemsetAsync(d_S11, 0, block_bytes, stream)); // all-zero bits are 0.0 + 0.0i
+    CHECK(cudaMemsetAsync(d_S21, 0, block_bytes, stream));
+    const int blocks = (PQ + 255) / 256;
+    SMatrixTrn<<<blocks, 256, 0, stream>>>(d_S11, d_S21, d_V0_cb, d_V0_lb, d_V0_ub, d_K_x, d_K_y, d_K_z_trn,
+                                           ToCuda(ur_trn), ToCuda(er_trn), PQ);
+    CHECK(cudaGetLastError());
 }

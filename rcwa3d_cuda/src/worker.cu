@@ -246,6 +246,12 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
     Mark(w.timer, STAGE_GAP_MEDIUM, w.stream);
     // Gap Medium
     GapMedium_cu(w.d_V0_cb, w.d_V0_lb, w.d_V0_ub, w.d_K_x, w.d_K_y, w.d_K_z, PQ, w.stream);
+    // Transmission side: start of the bottom-up accumulation (acc = S_trn)
+    Mark(w.timer, STAGE_REF_TRN, w.stream);
+    SMatrixTransmission_cu(w.d_S11_acc, w.d_S21_acc, w.d_V0_cb, w.d_V0_lb, w.d_V0_ub,
+                           w.d_K_x, w.d_K_y, w.d_K_z_trn, params.ur_trn, params.er_trn, PQ, w.stream);
+    dump::WriteDevice("S11_trn", w.d_S11_acc, 2 * PQ, 2 * PQ, w.stream); // here, before the layers overwrite the accumulator
+    dump::WriteDevice("S21_trn", w.d_S21_acc, 2 * PQ, 2 * PQ, w.stream);
 
     // WIP: layer S-matrices, R/T for wavelength i
     Mark(w.timer, STAGE_END, w.stream);

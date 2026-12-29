@@ -100,14 +100,26 @@ void WaveVector_cu(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d*
                    cuda_Complex_d* d_K_z_trn, Complex k_x_inc, Complex k_y_inc, Real c_x, Real c_y, Complex ur_er_ref, Complex ur_er_trn,
                    int Nx_harmonics, int Ny_harmonics, int Q, int PQ, cudaStream_t stream);
 
-// Function that computes the Gap Medium
-void GapMedium_cu(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub,
-                  const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z, int PQ, cudaStream_t stream);
-
 // Kernel that computes the unique entries of the Wave Vectors
 __global__ void WaveVectorComp(cuda_Complex_d* d_K_x, cuda_Complex_d* d_K_y, cuda_Complex_d* d_K_z, cuda_Complex_d* d_K_z_ref,
                    cuda_Complex_d* d_K_z_trn, cuda_Complex_d k_x_inc, cuda_Complex_d k_y_inc, cuda_Real_d c_x, cuda_Real_d c_y, cuda_Complex_d ur_er_ref, cuda_Complex_d ur_er_trn,
                    int Nx_harmonics, int Ny_harmonics, int Q, int PQ);
 
+// Function that computes the Gap Medium
+void GapMedium_cu(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub,
+                  const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z, int PQ, cudaStream_t stream);
+
 // Kernel that computes the eigenmodes of the Gap Medium
 __global__ void GapMedium(cuda_Complex_d* d_V0_cb, cuda_Complex_d* d_V0_lb, cuda_Complex_d* d_V0_ub, const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z, int PQ);
+
+// Function that computes the S matrix for the transmission region
+void SMatrixTransmission_cu(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
+                            const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub,
+                            const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z_trn,
+                            Complex ur_trn, Complex er_trn, int PQ, cudaStream_t stream);
+
+// Kernel that computes the S matrix for the transmission region
+__global__ void SMatrixTrn(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
+                           const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub,
+                           const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z_trn,
+                           cuda_Complex_d ur_trn, cuda_Complex_d er_trn, int PQ);
