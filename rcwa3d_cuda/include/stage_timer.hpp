@@ -7,17 +7,23 @@
 #include <vector>
 #include <array>
 
-// Stages timed in SolveWavelength, in pipeline order: add new ones before NUM_STAGES
+// Stages timed in SolveWavelength, in pipeline order.
 enum Stage : int
 {
     STAGE_BUILD_LAYERS,
     STAGE_CONV_MAT,
     STAGE_WAVE_VECTOR,
     STAGE_GAP_MEDIUM,
+    STAGE_LAYER_EIG,
+    STAGE_LAYER_SMATRIX,
+    STAGE_REDHEFFER,
+    STAGE_REF_TRN,
+    STAGE_FIELDS,
     NUM_STAGES
 };
 
-inline constexpr const char* stage_names[NUM_STAGES] = {"build_layers", "conv_mat", "wave_vector", "gap_medium"};
+inline constexpr const char* stage_names[NUM_STAGES] = {"build_layers", "conv_mat", "wave_vector", "gap_medium",
+                                                        "layer_eig", "layer_smatrix", "redheffer", "ref_trn", "fields"};
 inline constexpr int STAGE_END = -1; // closing mark: ends the previous stage, starts none
 
 // Per-worker stage timer: one cudaEvent per mark, read back after the wavelength's sync
