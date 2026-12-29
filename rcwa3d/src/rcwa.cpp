@@ -275,8 +275,8 @@ ScatteringMatrix SMatrixTransmission(const RCWAParams& params, const Vector& Kx,
     */
     int block_size = Kz_trn.size();
     Vector Kx_Ky = Kx.array() * Ky.array(); // since Kx and Ky are both diagonal, Kx * Ky = Ky * Kx
-    Vector top_right = params.ur_trn * params.er_trn - Kx.array().square(); ///////// CONJUGATE?
-    Vector bottom_left = Ky.array().square() - params.ur_trn * params.er_trn; ///////// CONJUGATE?
+    Vector top_right = params.ur_trn * params.er_trn - Kx.array().square();
+    Vector bottom_left = Ky.array().square() - params.ur_trn * params.er_trn;
 
     Matrix Q_trn(2*block_size, 2*block_size);
     Q_trn.block(0, 0, block_size, block_size) = Kx_Ky.asDiagonal();
