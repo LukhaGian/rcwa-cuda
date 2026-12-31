@@ -45,7 +45,9 @@ struct StreamWorker
     size_t wave_vector_bytes{}; // PQ cuda_Complex_d values
     size_t S_block_bytes{}; // 2PQ * 2PQ cuda_Complex_d values (one S-matrix block)
     size_t conv_layer_bytes{}; // PQ * PQ cuda_Complex_d values (one layer's conv matrix)
-    size_t d_solver_work_bytes{}; // max over all cuSolver calls (getrf now, geev later)
+    size_t ipiv_bytes{}; // PQ int64_t values (LU pivots) 
+    size_t lambda2_bytes{}; // 2PQ cuda_Complex_d values
+    size_t d_solver_work_bytes{}; // max over all cuSolver calls (getrf first, geev later)
     size_t h_solver_work_bytes{};
     /*
     device work buffers
@@ -68,11 +70,13 @@ struct StreamWorker
     cuda_Complex_d* d_S12_layer{}; // S12 S-matrix per layer
     // layer eigenproblem
     cuda_Complex_d* d_conv_lu{}; // copy of one layer's erc or urc and overwritten in place by its LU factorization (via getrf)
-    cuda_Complex_d* d_inv_lu{}; // inverse of erc (then urc) of the working layer (via getrs, using I as the rhs)
+    cuda_Complex_d* d_conv_inv{}; // inverse of erc (then urc) of the working layer (via getrs, using I as the rhs)
     int64_t* d_ipiv{}; // LU pivots for d_conv_lu, PQ values (64-bit cuSolverDnX API)
     cuda_Complex_d* d_P_i{}; // 2PQ x 2PQ (S_block_bytes)
     cuda_Complex_d* d_Q_i{}; // 2PQ x 2PQ (S_block_bytes)
     cuda_Complex_d* d_Omega2{}; // P_i Q_i, 2PQ x 2PQ (overwritten by geev)
+    cuda_Complex_d* d_lambda2{}; // 2PQ eigenvalues of Omega2
+    cuda_Complex_d* d_W_i{}; // 2PQ x 2PQ eigenvectors of Omega2
     // cuSolver: one workspace shared by every cuSolver calls of a worker (running in order in one stream --> they can share the workspace, no clash)
     void* d_solver_work{}; // work buffer for device
     void* h_solver_work{}; // work buffer for host (pinned, cudaMallocHost)
