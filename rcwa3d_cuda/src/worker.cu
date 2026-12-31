@@ -6,6 +6,7 @@
 #include <cmath>
 #include <complex>
 #include <chrono>
+#include <algorithm>
 
 WorkerSizes MakeSizes(const Device& device, const RCWAParams& params, const ValueTable& table)
 {
@@ -212,7 +213,7 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     // Allocate device work buffers
     MallocDeviceWork(w);
     // after d_conv_lu is allocated and solver_params created: the query reads only the pointer, not the data
-    size_t d_bytes = 0
+    size_t d_bytes = 0;
     size_t h_bytes = 0;
     CHECK(cusolverDnXgetrf_bufferSize(w.solver, w.solver_params, static_cast<int64_t>(PQ), static_cast<int64_t>(PQ), 
                                       CUDA_C_64F, w.d_conv_lu, static_cast<int64_t>(PQ), CUDA_C_64F, &d_bytes, &h_bytes));

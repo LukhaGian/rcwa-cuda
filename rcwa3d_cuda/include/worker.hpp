@@ -69,7 +69,7 @@ struct StreamWorker
     // layer eigenproblem
     cuda_Complex_d* d_conv_lu{}; // copy of one layer's erc or urc and overwritten in place by its LU factorization (via getrf)
     cuda_Complex_d* d_inv_lu{}; // inverse of erc (then urc) of the working layer (via getrs, using I as the rhs)
-    int64_t* d_ipiv{} // LU pivots for d_conv_lu, PQ values (64-bit cuSolverDnX API)
+    int64_t* d_ipiv{}; // LU pivots for d_conv_lu, PQ values (64-bit cuSolverDnX API)
     cuda_Complex_d* d_P_i{}; // 2PQ x 2PQ (S_block_bytes)
     cuda_Complex_d* d_Q_i{}; // 2PQ x 2PQ (S_block_bytes)
     cuda_Complex_d* d_Omega2{}; // P_i Q_i, 2PQ x 2PQ (overwritten by geev)
