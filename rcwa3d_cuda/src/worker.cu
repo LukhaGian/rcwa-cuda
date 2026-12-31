@@ -102,6 +102,11 @@ static void MallocDeviceWork(StreamWorker& w)
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S21_acc), w.S_block_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S11_layer), w.S_block_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_S12_layer), w.S_block_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_conv_lu), w.conv_layer_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_inv_lu), w.conv_layer_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_P_i), w.S_block_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_Q_i), w.S_block_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_Omega2), w.S_block_bytes));
 }
 
 static void FreeDeviceWork(StreamWorker& w)
@@ -109,6 +114,11 @@ static void FreeDeviceWork(StreamWorker& w)
     /*
     Function that frees the working buffers in device.
     */
+    CHECK(cudaFree(w.d_Omega2));
+    CHECK(cudaFree(w.d_Q_i));
+    CHECK(cudaFree(w.d_P_i));
+    CHECK(cudaFree(w.d_inv_lu));
+    CHECK(cudaFree(w.d_conv_lu));
     CHECK(cudaFree(w.d_S12_layer));
     CHECK(cudaFree(w.d_S11_layer));
     CHECK(cudaFree(w.d_S21_acc));
@@ -179,7 +189,7 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     w.convMat_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ) * PQ * num_layers;
     w.wave_vector_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ);
     w.S_block_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(2 * PQ) * (2 * PQ);
-
+    w.conv_layer_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ) * PQ;
     // Batched 2D FFT over all layers, plan bound to worker w's stream
     int rank = 2; // 2D FFT
     int* inembed = NULL;
@@ -197,10 +207,42 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     CHECK(cublasSetStream(w.blas, w.stream));
     // cuSolver
     CHECK(cusolverDnCreate(&w.solver));
+    CHECK(cusolverDnCreateParams(&w.solver_params));
     CHECK(cusolverDnSetStream(w.solver, w.stream));
     // Allocate device work buffers
     MallocDeviceWork(w);
-
+    // after d_conv_lu is allocated and solver_params created: the query reads only the pointer, not the data
+    size_t d_bytes = 0
+    size_t h_bytes = 0;
+    CHECK(cusolverDnXgetrf_bufferSize(w.solver, w.solver_params, static_cast<int64_t>(PQ), static_cast<int64_t>(PQ), 
+                                      CUDA_C_64F, w.d_conv_lu, static_cast<int64_t>(PQ), CUDA_C_64F, &d_bytes, &h_bytes));
+    w.d_solver_work_bytes = std::max(w.d_solver_work_bytes, d_bytes);
+    w.h_solver_work_bytes = std::max(w.h_solver_work_bytes, h_bytes);
+    // step (f): the same two max lines after cusolverDnXgeev_bufferSize
+    /*CHECK(cusolverDnXgeev_bufferSize(
+    w.solver, w.solver_params, CUSOLVER_EIG_MODE_NOVECTOR, CUSOLVER_EIG_MODE_VECTOR,
+    static_cast<int64_t>(2*PQ) * (2*PQ),
+    CUDA_C_64F,
+    &w.d_Omega2,
+    2*PQ,
+    CUDA_C_64F,
+    const void *W,
+    cudaDataType dataTypeVL,
+    const void *VL,
+    int64_t ldvl,
+    cudaDataType dataTypeVR,
+    const void *VR,
+    int64_t ldvr,
+    CUDA_C_64F,
+    &d_bytes,
+    &h_bytes));
+    w.d_solver_work_bytes = std::max(w.d_solver_work_bytes, d_bytes);
+    w.h_solver_work_bytes = std::max(w.h_solver_work_bytes, h_bytes);
+    */
+    if (w.d_solver_work_bytes > 0) 
+        CHECK(cudaMalloc(&w.d_solver_work, w.d_solver_work_bytes));
+    if (w.h_solver_work_bytes > 0) 
+        CHECK(cudaMallocHost(&w.h_solver_work, w.h_solver_work_bytes));
     // Problem buffers, by capacity: filled in RunWorker
     MallocDeviceProblem(w);
 }
@@ -327,6 +369,7 @@ void DestroyWorker(StreamWorker& w)
     FreeDeviceProblem(w);
     FreeDeviceWork(w);
     // cuSolver
+    CHECK(cusolverDnDestroyParams(w.solver_params));
     CHECK(cusolverDnDestroy(w.solver));
     // cuBLAS
     CHECK(cublasDestroy(w.blas));

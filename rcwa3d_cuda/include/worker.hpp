@@ -37,29 +37,47 @@ struct StreamWorker
     cufftHandle plan{}; // bound to stream in InitWorker
     cublasHandle_t blas{}; // bound to stream in InitWorker
     cusolverDnHandle_t solver{}; // bound to stream in InitWorker
+    cusolverDnParams_t solver_params{}; // needed by the cusolverDnX API, created in InitWorker
     StageTimer timer{};
     // byte sizes
     size_t fft_bytes{}; // Nx * Ny * num_layers cuda_Complex_d values
     size_t convMat_bytes{}; // PQ * PQ * num_layers cuda_Complex_d values
     size_t wave_vector_bytes{}; // PQ cuda_Complex_d values
     size_t S_block_bytes{}; // 2PQ * 2PQ cuda_Complex_d values (one S-matrix block)
-    // device work buffers
-    cuda_Complex_d* d_er{};
+    size_t conv_layer_bytes{}; // PQ * PQ cuda_Complex_d values (one layer's conv matrix)
+    size_t d_solver_work_bytes{}; // max over all cuSolver calls (getrf now, geev later)
+    size_t h_solver_work_bytes{};
+    /*
+    device work buffers
+    */
+    cuda_Complex_d* d_er{}; // device layers
     cuda_Complex_d* d_ur{};
-    cuda_Complex_d* d_erc{};
+    cuda_Complex_d* d_erc{}; // convolution matrices
     cuda_Complex_d* d_urc{};
     cuda_Complex_d* d_K_x{}; // wave vectors
     cuda_Complex_d* d_K_y{};
     cuda_Complex_d* d_K_z{};
     cuda_Complex_d* d_K_z_ref{};
     cuda_Complex_d* d_K_z_trn{};
-    cuda_Complex_d* d_V0_cb{}; // main bandwidth diagonal of banded V0 matrix
-    cuda_Complex_d* d_V0_lb{}; // lower bandwidth diagonal of banded V0 matrix
-    cuda_Complex_d* d_V0_ub{}; // upper bandwidth diagonal of banded V0 matrix
+    cuda_Complex_d* d_V0_cb{}; // main bandwidth diagonal of banded V0 matrix (central)
+    cuda_Complex_d* d_V0_lb{}; // lower bandwidth diagonal of banded V0 matrix (lower)
+    cuda_Complex_d* d_V0_ub{}; // upper bandwidth diagonal of banded V0 matrix (upper)
     cuda_Complex_d* d_S11_acc{}; // S11 accumulated S-matrix
     cuda_Complex_d* d_S21_acc{}; // S21 accumulated S-matrix
     cuda_Complex_d* d_S11_layer{}; // S11 S-matrix per layer
     cuda_Complex_d* d_S12_layer{}; // S12 S-matrix per layer
+    // layer eigenproblem
+    cuda_Complex_d* d_conv_lu{}; // copy of one layer's erc or urc and overwritten in place by its LU factorization (via getrf)
+    cuda_Complex_d* d_inv_lu{}; // inverse of erc (then urc) of the working layer (via getrs, using I as the rhs)
+    int64_t* d_ipiv{} // LU pivots for d_conv_lu, PQ values (64-bit cuSolverDnX API)
+    cuda_Complex_d* d_P_i{}; // 2PQ x 2PQ (S_block_bytes)
+    cuda_Complex_d* d_Q_i{}; // 2PQ x 2PQ (S_block_bytes)
+    cuda_Complex_d* d_Omega2{}; // P_i Q_i, 2PQ x 2PQ (overwritten by geev)
+    // cuSolver: one workspace shared by every cuSolver calls of a worker (running in order in one stream --> they can share the workspace, no clash)
+    void* d_solver_work{}; // work buffer for device
+    void* h_solver_work{}; // work buffer for host (pinned, cudaMallocHost)
+    int* d_info{}; // one slot per solver call of a wavelength
+    int* h_info{}; // pinned copy, checked after the per-wavelength sync
     // shape descriptors in device, allocated by capacity in InitWorker, filled by RunWorker
     ShapeDesc* d_er_desc{};
     ShapeDesc* d_ur_desc{};
