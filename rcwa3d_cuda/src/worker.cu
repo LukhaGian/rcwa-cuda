@@ -147,10 +147,12 @@ static void FreeDeviceWork(StreamWorker& w)
 static void MallocSolverWork(StreamWorker& w)
 {
     /*
-    Function that allocates the cuSolver workspace (device and host).
+    Function that allocates the cuSolver workspace (device and host) and the info buffers for the solver's calls.
     The workspace is shared for all the sequential calls of cuSolver functions.
     To be called after solver_params, d_conv_lu, d_Omega2, d_lambda2 and d_W_i are created: the query reads only the pointer, not the data.
     */
+    // cuSolver workspace
+    const int PQ = (2 * w.sizes.Nx_harmonics + 1) * (2 * w.sizes.Ny_harmonics + 1);
     size_t d_bytes = 0;
     size_t h_bytes = 0;
     // DnXgetrf bufferSize
@@ -171,16 +173,23 @@ static void MallocSolverWork(StreamWorker& w)
         CHECK(cudaMalloc(&w.d_solver_work, w.d_solver_work_bytes));
     if (w.h_solver_work_bytes > 0) 
         CHECK(cudaMallocHost(&w.h_solver_work, w.h_solver_work_bytes));
+    // info buffers
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_info), sizeof(int) * w.num_info));
+    CHECK(cudaMallocHost(reinterpret_cast<void**>(&w.h_info), sizeof(int) * w.num_info));
 }
 
 static void FreeSolverWork(StreamWorker& w)
 {
     /*
-    Function that frees the solver work buffers on device and host.
+    Function that frees the solver work buffers on device and host and the info buffers.
     */
+    // cuSolver workspace
     CHECK(cudaFree(w.d_solver_work)); // no-op on nullptr for device workspace
     if (w.h_solver_work)
         CHECK(cudaFreeHost(w.h_solver_work)); // free host workspace
+    // info buffers
+    CHECK(cudaFree(w.d_info));
+    CHECK(cudaFreeHost(w.h_info));
 }
 
 static void MallocDeviceProblem(StreamWorker& w)
@@ -238,6 +247,7 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     w.conv_layer_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ) * PQ;
     w.ipiv_bytes = sizeof(int64_t) * static_cast<size_t>(PQ);
     w.lambda2_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(2 * PQ);
+    w.num_info = INFO_PER_LAYER * num_layers; // num_info is the total number of solver operation x no. of layers
     // Batched 2D FFT over all layers, plan bound to worker w's stream
     int rank = 2; // 2D FFT
     int* inembed = NULL;

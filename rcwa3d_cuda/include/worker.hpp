@@ -26,6 +26,16 @@ struct WorkerSizes
     }
 };
 
+// cuSolver info slots of one layer, in call order: slot of a call = layer * INFO_PER_LAYER + its entry
+enum InfoSlot : int
+{
+    INFO_GETRF_ER,
+    INFO_GETRS_ER,
+    INFO_GETRF_UR,
+    INFO_GETRS_UR,
+    INFO_PER_LAYER // keep last; we will add INFO_GEEV before it
+};
+
 // struct that defines one worker: a host thread drives one stream with its own handles and buffers on one GPU
 struct StreamWorker
 {
@@ -80,6 +90,7 @@ struct StreamWorker
     // cuSolver: one workspace shared by every cuSolver calls of a worker (running in order in one stream --> they can share the workspace, no clash)
     void* d_solver_work{}; // work buffer for device
     void* h_solver_work{}; // work buffer for host (pinned, cudaMallocHost)
+    int num_info{}; // INFO_PER_LAYER * num_layers slots in d_info and in h_info
     int* d_info{}; // one slot per solver call of a wavelength
     int* h_info{}; // pinned copy, checked after the per-wavelength sync
     // shape descriptors in device, allocated by capacity in InitWorker, filled by RunWorker
