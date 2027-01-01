@@ -196,6 +196,8 @@ ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickne
                                           reinterpret_cast<lapack_complex_double*>(VL.data()), 1,
                                           reinterpret_cast<lapack_complex_double*>(W_i.data()), n);
     if (info != 0) abort();
+    dump::WriteEigen("lambda2_l" + std::to_string(layer), lambda2);
+    dump::WriteEigen("W_l" + std::to_string(layer), W_i);
     Mark(clock, STAGE_LAYER_SMATRIX); // subsequent operations are part of SMatrix, not Eigen solve
     
     auto lambda = unsigned_sqrt(lambda2.array()); // custom correct branch of sqrt enforced via unsigned_sqrt
