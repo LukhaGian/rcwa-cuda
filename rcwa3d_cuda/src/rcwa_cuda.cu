@@ -440,3 +440,15 @@ __global__ void AssemblePQ(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, con
     d_M[c * ldm + (r + PQ)] = ToCu(ky_r * E * ky_c - C); // (r + PQ, c) entry, block 21
     d_M[(c + PQ) * ldm + (r + PQ)] = ToCu(-ky_r * E * kx_c); // (r + PQ, c + PQ) entry, block 22
 }
+
+void Omega2(cublasHandle_t blas, const cuda_Complex_d* d_P, const cuda_Complex_d* d_Q, cuda_Complex_d* d_Omega2, int PQ)
+{
+    /*
+    Function that computes the matrix Omega2 = P_i Q_i (2PQ x 2PQ) with one ZGEMM call.
+    The cuBLAS handle must already be bound to the worker's stream (cublasSetStream in InitWorker).
+    */
+    const int n = 2 * PQ;
+    const cuda_Complex_d alpha = make_cuDoubleComplex(1.0, 0.0);
+    const cuda_Complex_d beta = make_cuDoubleComplex(0.0, 0.0);
+    CHECK(cublasZgemm(blas, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &alpha, d_P, n, d_Q, n, &beta, d_Omega2, n));
+}

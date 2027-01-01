@@ -340,7 +340,7 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
 
     // WIP: layer S-matrices, R/T for wavelength i
     Mark(w.timer, STAGE_LAYER_SMATRIX, w.stream);
-    // inverses of erc and urc, from bottom to top formulation
+    // Bottom to top formulation
     for (int l = w.sizes.num_layers -1; l >= 0; --l)
     {
         const size_t offset = static_cast<size_t>(l) * PQ * PQ; // 64-bit layer offset
@@ -356,7 +356,10 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
                       w.d_urc + offset, w.d_conv_lu, w.d_conv_inv, w.d_ipiv, info_l + INFO_GETRF_UR, info_l + INFO_GETRS_UR, PQ, w.stream);
         dump::WriteDevice("urc_inv_l" + std::to_string(l), w.d_conv_inv, PQ, PQ, w.stream);
         AssemblePQ_cu(w.d_Q_i, w.d_conv_inv, w.d_erc + offset, w.d_K_x, w.d_K_y, PQ, w.stream);
-        dump::WriteDevice("Q_l" + std::to_string(l), w.d_Q_i, 2 * PQ, 2 * PQ, w.stream); 
+        dump::WriteDevice("Q_l" + std::to_string(l), w.d_Q_i, 2 * PQ, 2 * PQ, w.stream);
+        // Omega2
+        Omega2(w.blas, w.d_P_i, w.d_Q_i, w.d_Omega2, PQ);
+        dump::WriteDevice("Omega2_l" + std::to_string(l), w.d_Omega2, 2 * PQ, 2 * PQ, w.stream);
     }
 
     Mark(w.timer, STAGE_END, w.stream);
