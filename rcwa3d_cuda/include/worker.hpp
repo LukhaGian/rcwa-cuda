@@ -36,6 +36,8 @@ enum InfoSlot : int
     INFO_PER_LAYER // keep last; we will add INFO_GEEV before it
 };
 
+inline constexpr const char* info_names[INFO_PER_LAYER] = {"getrf(erc)", "getrs(erc)", "getrf(urc)", "getrs(urc)"};
+
 // struct that defines one worker: a host thread drives one stream with its own handles and buffers on one GPU
 struct StreamWorker
 {

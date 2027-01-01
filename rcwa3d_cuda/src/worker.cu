@@ -214,6 +214,21 @@ static void FreeDeviceProblem(StreamWorker& w)
     CHECK(cudaFree(w.d_er_desc));
 }
 
+static void CheckInfo(const StreamWorker& w, int i)
+{
+    /*
+    Function that checks the info of every cuSolver calls for wavelength i.
+    */
+    for (int s = 0; s < w.num_info; ++s)
+    {
+        if (w.h_info[s] != 0)
+        {
+            std::cerr << "wavelength " << i << ", layer " << s / INFO_PER_LAYER << ", "
+                      << info_names[s % INFO_PER_LAYER] << ": info = " << w.h_info[s] << '\n';
+            std::abort();    
+        }
+    }
+}
 
 void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
 {
@@ -392,9 +407,10 @@ void RunWorker(StreamWorker& w, const Device& device, const ValueTable& table,
         dump::Begin(w.debug && i == debug_target, i);
         const auto t0 = std::chrono::steady_clock::now();
         SolveWavelength(w, i, device, source, params);
-
+        CHECK(cudaMemcpyAsync(w.h_info, w.d_info, sizeof(int) * static_cast<size_t>(w.num_info), cudaMemcpyDeviceToHost, w.stream));
         CHECK(cudaStreamSynchronize(w.stream)); // wavelength i is complete
         const double wall_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        CheckInfo(w, i); // check all cuSolver calls for wavelength i
         Collect(w.timer, wall_ms, w.num_solved > 0 && !(w.debug && i == debug_target)); // skip warm-up and the dump wavelength
         ++w.num_solved;
     }
