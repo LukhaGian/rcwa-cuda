@@ -490,11 +490,15 @@ Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i
         Mark(clock, STAGE_CONV_MAT);
         const Matrix erc = ConvMat(grid.get(), spec.get(), plan, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
         dump::WriteEigen("erc_l" + std::to_string(layer), erc); // no-op except on debug_target, which is not timed
+        if (dump::enabled) // the inverse is computed only for the dump wavelength, which is not timed
+            dump::WriteEigen("erc_inv_l" + std::to_string(layer), Matrix(erc.partialPivLu().inverse()));
         Mark(clock, STAGE_BUILD_LAYERS);
         layer::build(device.ur_desc[layer], device.Nx, device.Ny, device.Lx, device.Ly, values_i, grid.get());
         Mark(clock, STAGE_CONV_MAT);
         const Matrix urc = ConvMat(grid.get(), spec.get(), plan, device.Nx, device.Ny, params.Nx_harmonics, params.Ny_harmonics);
         dump::WriteEigen("urc_l" + std::to_string(layer), urc); // no-op except on debug_target, which is not timed
+        if (dump::enabled) // the inverse is computed only for the dump wavelength, which is not timed
+            dump::WriteEigen("urc_inv_l" + std::to_string(layer), Matrix(urc.partialPivLu().inverse()));
 
         Mark(clock, STAGE_LAYER_SMATRIX);
         S_layer = SMatrixLayer(erc, urc, device.t[layer], source, params, Kx, Ky, W0, V0, clock);
