@@ -20,7 +20,7 @@ int main()
     #endif
 
     // Wavelength sweep parameters
-    int num_wavelengths = 8;
+    int num_wavelengths = 2;
 
     std::vector<Real> lambda0_v(num_wavelengths, -1.0);
     Real lambda_start = 1.0;
