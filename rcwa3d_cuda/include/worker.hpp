@@ -89,7 +89,7 @@ struct StreamWorker
     cuda_Complex_d* d_W_i{}; // 2PQ x 2PQ eigenvectors of Omega2
     // cuSolver: one workspace shared by every cuSolver calls of a worker (running in order in one stream --> they can share the workspace, no clash)
     void* d_solver_work{}; // work buffer for device
-    void* h_solver_work{}; // work buffer for host (pinned, cudaMallocHost)
+    void* h_solver_work{}; // work buffer for host (pinned, cudaMallocHost) --> to avoid sync we copy to host at the end of a complete simulation
     int num_info{}; // INFO_PER_LAYER * num_layers slots in d_info and in h_info
     int* d_info{}; // one slot per solver call of a wavelength
     int* h_info{}; // pinned copy, checked after the per-wavelength sync

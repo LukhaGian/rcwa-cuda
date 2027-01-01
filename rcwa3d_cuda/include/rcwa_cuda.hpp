@@ -123,3 +123,8 @@ __global__ void SMatrixTrn(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
                            const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub,
                            const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, const cuda_Complex_d* d_K_z_trn,
                            cuda_Complex_d ur_trn, cuda_Complex_d er_trn, int PQ);
+                    
+// Kernel that sets the identity matrix for d_A
+__global__ void SetIdentity(cuda_Complex_d* d_A, int n);
+
+// Function that computes the inverse of one layer's convolution

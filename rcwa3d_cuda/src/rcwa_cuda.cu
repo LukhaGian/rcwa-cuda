@@ -357,3 +357,18 @@ __global__ void SMatrixTrn(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
     StoreBlock(d_S11, B * A_inv, m, PQ); // CPU: (A^T \ B^T)^T
     StoreBlock(d_S21, 2.0 * A_inv, m, PQ); // CPU: A \ 2I
 }
+
+__global__ void SetIdentity(cuda_Complex_d* d_A, int n)
+{
+    /*
+    Kernel that writes and identity matrix of size n x n into d_A.
+    Column-major layout.
+    */
+    const int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx < n * n)
+    {
+        const int col = idx / n;
+        const int row = idx % n;
+        d_A[idx] = make_cuDoubleComplex(row == col ? 1.0 : 0.0, 0.0);
+    }
+}
