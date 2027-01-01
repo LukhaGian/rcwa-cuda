@@ -398,3 +398,45 @@ void InvertConv_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, void* d
     CHECK(cusolverDnXgetrs(solver, params, CUBLAS_OP_N, n, n, CUDA_C_64F, d_conv_lu, n, d_ipiv, 
                              CUDA_C_64F, d_conv_inv, n, d_info_getrs));
 }
+
+void AssemblePQ_cu(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, const cuda_Complex_d* d_conv, const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, int PQ, cudaStream_t stream)
+{
+    /*
+    Function that assembles P_i or Q_i of one layer into d_M (2PQ x 2PQ).
+    */
+    const int threads = 256;
+    AssemblePQ<<<(PQ * PQ + threads - 1) / threads, threads, 0, stream>>>(d_M, d_inv, d_conv, d_K_x, d_K_y, PQ);
+    CHECK(cudaGetLastError());
+}
+
+__global__ void AssemblePQ(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, const cuda_Complex_d* d_conv, const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, int PQ)
+{
+    /*
+    Kernel that assembles P_i or Q_i of one layer into d_M (2PQ x 2PQ).
+    P_i and Q_i shares the same block matrix structure:
+    [Kx E Ky    ,  C - Kx E Kx]
+    [Ky E Ky - C,  - Ky E Kx  ],
+    where for P_i, E = d_inv = [erc]^-1, C = d_conv = [urc]
+    and Q_i, E = d_inv = [urc]^-1, C = d_conv = [erc].
+    One thread per entry (r, c) of the PQ x PQ inputs, writing the 4 matching elements in the block matrix (one element per block).
+    */
+    const int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= PQ * PQ)
+        return;
+    const int c = idx / PQ;
+    const int r = idx % PQ;
+    const int ldm = 2 * PQ; // leading dimension of matrix M = P_i or M = Q_i
+    // D M, with D diagonal is row-scaling for M
+    // M D, with D diagonal is column-scaling for M
+    const cplx E = ToCplx(d_inv[idx]);
+    const cplx C = ToCplx(d_conv[idx]);
+    const cplx kx_r = ToCplx(d_K_x[r]);
+    const cplx ky_r = ToCplx(d_K_y[r]);
+    const cplx kx_c = ToCplx(d_K_x[c]);
+    const cplx ky_c = ToCplx(d_K_y[c]);
+
+    d_M[c * ldm + r] = ToCu(kx_r * E * ky_c); // (r, c) entry, block 11
+    d_M[(c + PQ) * ldm + r] = ToCu(C - kx_r * E * kx_c); // (r, c + PQ) entry, block 12
+    d_M[c * ldm + (r + PQ)] = ToCu(ky_r * E * ky_c - C); // (r + PQ, c) entry, block 21
+    d_M[(c + PQ) * ldm + (r + PQ)] = ToCu(-ky_r * E * kx_c); // (r + PQ, c + PQ) entry, block 22
+}

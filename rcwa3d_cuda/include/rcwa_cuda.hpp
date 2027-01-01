@@ -131,3 +131,9 @@ __global__ void SetIdentity(cuda_Complex_d* d_A, int n);
 void InvertConv_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, void* d_work, size_t d_work_bytes, void* h_work, size_t h_work_bytes,
                    const cuda_Complex_d* d_conv, cuda_Complex_d* d_conv_lu, cuda_Complex_d* d_conv_inv, int64_t* d_ipiv,
                    int* d_info_getrf, int* d_info_getrs, int PQ, cudaStream_t stream);
+
+// Function that assembles the P and Q matrices for the eigenvalue problem 
+void AssemblePQ_cu(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, const cuda_Complex_d* d_conv, const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, int PQ, cudaStream_t stream);
+
+// Kernel that assembles the P and Q matrices for the eigenvalue problem
+__global__ void AssemblePQ(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, const cuda_Complex_d* d_conv, const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, int PQ);

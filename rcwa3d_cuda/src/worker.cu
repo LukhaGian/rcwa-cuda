@@ -345,14 +345,18 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
     {
         const size_t offset = static_cast<size_t>(l) * PQ * PQ; // 64-bit layer offset
         int* info_l = w.d_info + static_cast<size_t>(l) * INFO_PER_LAYER; // this layer's info slots
-        // invert erc
+        // invert erc and assemble P_i
         InvertConv_cu(w.solver, w.solver_params, w.d_solver_work, w.d_solver_work_bytes, w.h_solver_work, w.h_solver_work_bytes, 
                       w.d_erc + offset, w.d_conv_lu, w.d_conv_inv, w.d_ipiv, info_l + INFO_GETRF_ER, info_l + INFO_GETRS_ER, PQ, w.stream);
         dump::WriteDevice("erc_inv_l" + std::to_string(l), w.d_conv_inv, PQ, PQ, w.stream);
-        // invert urc
+        AssemblePQ_cu(w.d_P_i, w.d_conv_inv, w.d_urc + offset, w.d_K_x, w.d_K_y, PQ, w.stream);
+        dump::WriteDevice("P_l" + std::to_string(l), w.d_P_i, 2 * PQ, 2 * PQ, w.stream); 
+        // invert urc and assemble Q_i
         InvertConv_cu(w.solver, w.solver_params, w.d_solver_work, w.d_solver_work_bytes, w.h_solver_work, w.h_solver_work_bytes,
                       w.d_urc + offset, w.d_conv_lu, w.d_conv_inv, w.d_ipiv, info_l + INFO_GETRF_UR, info_l + INFO_GETRS_UR, PQ, w.stream);
         dump::WriteDevice("urc_inv_l" + std::to_string(l), w.d_conv_inv, PQ, PQ, w.stream);
+        AssemblePQ_cu(w.d_Q_i, w.d_conv_inv, w.d_erc + offset, w.d_K_x, w.d_K_y, PQ, w.stream);
+        dump::WriteDevice("Q_l" + std::to_string(l), w.d_Q_i, 2 * PQ, 2 * PQ, w.stream); 
     }
 
     Mark(w.timer, STAGE_END, w.stream);
