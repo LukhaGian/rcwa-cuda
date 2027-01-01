@@ -12,7 +12,7 @@ int main()
 {
 
     // Build all the sources that we will simulate
-    int num_wavelengths = 100;  // # of sources to simulate
+    int num_wavelengths = 10;  // # of sources to simulate
 
     std::vector<Real> lambda0_v(num_wavelengths);
     std::vector<Real> k0_v(num_wavelengths);

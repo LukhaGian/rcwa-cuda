@@ -246,7 +246,7 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     w.debug = debug;
     // Set device
     CHECK(cudaSetDevice(w.gpu));
-    CreateTimer(w.timer, NUM_STAGES + 1);
+    CreateTimer(w.timer, NUM_STAGES + 1 + 4 * sizes.num_layers); // fixed loop marks (NUM_STAGES + 1) + up to 4 per layer (eig, smatrix, redheffer, next layer)
     // Create a non-blocking stream wrt legacy default stream
     CHECK(cudaStreamCreateWithFlags(&w.stream, cudaStreamNonBlocking));
     // Set RCWA's dimensions
@@ -360,6 +360,13 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
         // Omega2
         Omega2(w.blas, w.d_P_i, w.d_Q_i, w.d_Omega2, PQ);
         dump::WriteDevice("Omega2_l" + std::to_string(l), w.d_Omega2, 2 * PQ, 2 * PQ, w.stream);
+        Mark(w.timer, STAGE_LAYER_EIG, w.stream);
+        // Eigenvalue problem
+        LayerEig_cu(w.solver, w.solver_params, w.d_Omega2, w.d_lambda2, w.d_W_i, 
+                    w.d_solver_work, w.d_solver_work_bytes, w.h_solver_work, w.h_solver_work_bytes, info_l + INFO_GEEV, PQ);
+        Mark(w.timer, STAGE_LAYER_SMATRIX, w.stream);
+        dump::WriteDevice("lambda2_l" + std::to_string(l), w.d_lambda2, 2 * PQ, 1, w.stream);
+        dump::WriteDevice("W_l" + std::to_string(l), w.d_W_i, 2 * PQ, 2 * PQ, w.stream);
     }
 
     Mark(w.timer, STAGE_END, w.stream);

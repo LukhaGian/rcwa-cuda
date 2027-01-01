@@ -140,3 +140,6 @@ __global__ void AssemblePQ(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, con
 
 // Function that builds the the Omega2 matrix
 void Omega2(cublasHandle_t blas, const cuda_Complex_d* d_P, const cuda_Complex_d* d_Q, cuda_Complex_d* d_Omega2, int PQ);
+
+// Function that solves the eigenvalue problem Omega2 W = diag(lambda2) W
+void LayerEig_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, cuda_Complex_d* d_Omega2, cuda_Complex_d* d_lambda2, cuda_Complex_d* d_W, void* d_work, size_t d_work_bytes, void* h_work, size_t h_work_bytes, int* d_info, int PQ);

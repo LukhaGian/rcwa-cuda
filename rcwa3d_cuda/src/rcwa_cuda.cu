@@ -452,3 +452,17 @@ void Omega2(cublasHandle_t blas, const cuda_Complex_d* d_P, const cuda_Complex_d
     const cuda_Complex_d beta = make_cuDoubleComplex(0.0, 0.0);
     CHECK(cublasZgemm(blas, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &alpha, d_P, n, d_Q, n, &beta, d_Omega2, n));
 }
+
+void LayerEig_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, cuda_Complex_d* d_Omega2, cuda_Complex_d* d_lambda2, cuda_Complex_d* d_W, 
+                 void* d_work, size_t d_work_bytes, void* h_work, size_t h_work_bytes, int* d_info, int PQ)
+{
+    /*
+    Function that solves the eigenvalue problem Omega2 W = diag(lambda2) W via cusolverDnXgeev, right eigenvectors only.
+    d_Omega2 is overwritten. Xgeev is a hybrid CPU-GPU algorithm: it blocks the calling thread until it is done.
+    The solver handle must already be bound to the worker's stream.
+    */
+    const int64_t n = 2 * static_cast<int64_t>(PQ);
+    CHECK(cusolverDnXgeev(solver, params, CUSOLVER_EIG_MODE_NOVECTOR, CUSOLVER_EIG_MODE_VECTOR, n, CUDA_C_64F, d_Omega2, n,
+                          CUDA_C_64F, d_lambda2, CUDA_C_64F, nullptr, n, CUDA_C_64F, d_W, n, CUDA_C_64F, 
+                          d_work, d_work_bytes, h_work, h_work_bytes, d_info));
+}
