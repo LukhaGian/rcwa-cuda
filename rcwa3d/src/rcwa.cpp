@@ -143,7 +143,7 @@ ScatteringMatrix SMatrixInit(int Nx_harmonics, int Ny_harmonics)
 
 
 ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickness, const Source& source, const RCWAParams& params,
-                              const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0, StageClock& clock)
+                              const Vector& Kx, const Vector& Ky, const Matrix& W0, const Matrix& V0, StageClock& clock, int layer)
 {
     /*
     Function that computes the layer scattering matrix for the given ith layer.
@@ -176,9 +176,10 @@ ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickne
     Q_i.block(0, PQ, PQ, PQ) = erc - Kx.asDiagonal() * urc_inv_Kx;
     Q_i.block(PQ, 0, PQ, PQ) = Ky.asDiagonal() * urc_inv_Ky - erc;
     Q_i.block(PQ, PQ, PQ, PQ) = (-Ky).asDiagonal() * urc_inv_Kx;
-    //std::cout << "Q_i " << double((Q_i.array() != 0.0).count()) / Q_i.size() << '\n';
+    dump::WriteEigen("P_l" + std::to_string(layer), P_i);
+    dump::WriteEigen("Q_l" + std::to_string(layer), Q_i);
+
     Matrix Omega2 = P_i * Q_i;
-    //std::cout << "Omega2 " << double((Omega2.array() != 0.0).count()) / Omega2.size() << '\n';
 
     // solve eigenvalue problem Omega2 * x = lambda * x
     
@@ -501,7 +502,7 @@ Results RCWASolveWavelength(const Device& device, const ValueTable& table, int i
             dump::WriteEigen("urc_inv_l" + std::to_string(layer), Matrix(urc.partialPivLu().inverse()));
 
         Mark(clock, STAGE_LAYER_SMATRIX);
-        S_layer = SMatrixLayer(erc, urc, device.t[layer], source, params, Kx, Ky, W0, V0, clock);
+        S_layer = SMatrixLayer(erc, urc, device.t[layer], source, params, Kx, Ky, W0, V0, clock, layer);
         Mark(clock, STAGE_REDHEFFER);
         S_device = RedhefferProduct(S_device, S_layer);
     }
