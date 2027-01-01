@@ -7,6 +7,8 @@ Files are paired by wavelength and name: cpu_w{i}_{name}.bin <-> gpu_w{i}_{name}
 The CPU file is the reference.
 Error metric (normwise): max|gpu - cpu| / max|cpu|, with the (m, n) of the worst entry.
 A file present on one side only counts as a failure.
+Eigenvalues and eigenvectors (lambda2_l*, W_l*) are skipped: their order and scaling differ between
+the builds, so tools/check_eig.py checks them instead.
 
 Usage: python3 tools/compare.py [dump_dir] [--tol 1e-10]
 Exit code 0 if every pair passes, 1 otherwise. Needs numpy.
@@ -19,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 FILE_RE = re.compile(r"^(cpu|gpu)_w(\d+)_(.+)\.bin$")
+SKIP_RE = re.compile(r"^(lambda2|W)_l\d+$")  # basis-dependent: checked by tools/check_eig.py
 
 
 def read_dump(path):
@@ -70,12 +73,17 @@ def main():
 
     num_pass = 0
     num_fail = 0
+    num_skip = 0
     current_w = None
     for (w, name) in sorted(pairs, key=lambda key: (key[0], natural_key(key[1]))):
         if w != current_w:
             current_w = w
             print(f"\nwavelength {w}")
             print(f"  {'name':<10} {'shape':>11} {'max|cpu|':>10} {'error':>10}  {'worst (m,n)':<12} result")
+        if SKIP_RE.match(name):
+            print(f"  {name:<10} {'':>11} {'':>10} {'':>10}  {'':<12} SKIP (basis-dependent: tools/check_eig.py)")
+            num_skip += 1
+            continue
         files = pairs[(w, name)]
         if len(files) != 2:
             missing = "gpu" if "gpu" not in files else "cpu"
@@ -97,7 +105,8 @@ def main():
         else:
             num_fail += 1
 
-    print(f"\n{num_pass} passed, {num_fail} failed (tol {args.tol:g})")
+    skipped = f", {num_skip} skipped" if num_skip else ""
+    print(f"\n{num_pass} passed, {num_fail} failed{skipped} (tol {args.tol:g})")
     return 0 if num_fail == 0 else 1
 
 
