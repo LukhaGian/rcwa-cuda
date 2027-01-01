@@ -180,6 +180,7 @@ ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickne
     dump::WriteEigen("Q_l" + std::to_string(layer), Q_i);
 
     Matrix Omega2 = P_i * Q_i;
+    dump::WriteEigen("Omega2_l" + std::to_string(layer), Omega2);
 
     // solve eigenvalue problem Omega2 * x = lambda * x
     

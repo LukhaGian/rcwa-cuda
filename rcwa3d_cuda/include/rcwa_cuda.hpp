@@ -137,3 +137,6 @@ void AssemblePQ_cu(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, const cuda_
 
 // Kernel that assembles the P and Q matrices for the eigenvalue problem
 __global__ void AssemblePQ(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, const cuda_Complex_d* d_conv, const cuda_Complex_d* d_K_x, const cuda_Complex_d* d_K_y, int PQ);
+
+// Function that builds the the Omega2 matrix
+void Omega2(cublasHandle_t blas, const cuda_Complex_d* d_P, const cuda_Complex_d* d_Q, cuda_Complex_d* d_Omega2, int PQ);
