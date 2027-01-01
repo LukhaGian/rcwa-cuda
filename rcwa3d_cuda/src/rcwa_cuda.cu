@@ -372,3 +372,29 @@ __global__ void SetIdentity(cuda_Complex_d* d_A, int n)
         d_A[idx] = make_cuDoubleComplex(row == col ? 1.0 : 0.0, 0.0);
     }
 }
+
+void InvertConv_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, void* d_work, size_t d_work_bytes, void* h_work, size_t h_work_bytes,
+                   const cuda_Complex_d* d_conv, cuda_Complex_d* d_conv_lu, cuda_Complex_d* d_conv_inv, int64_t* d_ipiv,
+                   int* d_info_getrf, int* d_info_getrs, int PQ, cudaStream_t stream)
+{
+    /*
+    Function that computes the inverse of one layer's convolution matrix (PQ x PQ, column-major) into d_conv_inv.
+    d_conv is copied into d_conv_lu, and then it is applied getrf in place to get its LU factorization: then
+    getrs solves the system with I as rhs.
+    Note: the solver handle must already be bound to the stream (done in InitWorker).
+    The infos stays in device memory: they will be checked after the stream sync (so d_info will contain all steps * layers info).
+    */
+    const int64_t n = PQ;
+    const size_t conv_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ) * PQ; // for MemCpyAsync d_conv --> d_conv_lu
+    CHECK(cudaMemcpyAsync(d_conv_lu, d_conv, conv_bytes, cudaMemcpyDeviceToDevice, stream)); // async copy
+    // LU factorization
+    CHECK(cusolverDnXgetrf(solver, params, n, n, CUDA_C_64F, d_conv_lu, n, d_ipiv, CUDA_C_64F,
+                           d_work, d_work_bytes, h_work, h_work_bytes, d_info_getrf));
+    // Identity matrix
+    const int threads = 256;
+    SetIdentity<<<(PQ * PQ + threads -1) / threads, threads, 0, stream>>>(d_conv_inv, PQ);
+    CHECK(cudaGetLastError());
+    // Compute the inverse in d_conv_inv
+    CHECK(cusolverDnXgetrs(solver, params, CUBLAS_OP_N, n, n, CUDA_C_64F, d_conv_lu, n, d_ipiv, 
+                             CUDA_C_64F, d_conv_inv, n, d_info_getrs));
+}

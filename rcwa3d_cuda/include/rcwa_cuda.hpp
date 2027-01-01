@@ -128,3 +128,6 @@ __global__ void SMatrixTrn(cuda_Complex_d* d_S11, cuda_Complex_d* d_S21,
 __global__ void SetIdentity(cuda_Complex_d* d_A, int n);
 
 // Function that computes the inverse of one layer's convolution
+void InvertConv_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, void* d_work, size_t d_work_bytes, void* h_work, size_t h_work_bytes,
+                   const cuda_Complex_d* d_conv, cuda_Complex_d* d_conv_lu, cuda_Complex_d* d_conv_inv, int64_t* d_ipiv,
+                   int* d_info_getrf, int* d_info_getrs, int PQ, cudaStream_t stream);

@@ -324,6 +324,22 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
     dump::WriteDevice("S21_trn", w.d_S21_acc, 2 * PQ, 2 * PQ, w.stream);
 
     // WIP: layer S-matrices, R/T for wavelength i
+    Mark(w.timer, STAGE_LAYER_SMATRIX, w.stream);
+    // inverses of erc and urc, from bottom to top formulation
+    for (int l = w.sizes.num_layers -1; l >= 0; --l)
+    {
+        const size_t offset = static_cast<size_t>(l) * PQ * PQ; // 64-bit layer offset
+        int* info_l = w.d_info + static_cast<size_t>(l) * INFO_PER_LAYER; // this layer's info slots
+        // invert erc
+        InvertConv_cu(w.solver, w.solver_params, w.d_solver_work, w.d_solver_work_bytes, w.h_solver_work, w.h_solver_work_bytes, 
+                      w.d_erc + offset, w.d_conv_lu, w.d_conv_inv, w.d_ipiv, info_l + INFO_GETRF_ER, info_l + INFO_GETRS_ER, PQ, w.stream);
+        dump::WriteDevice("erc_inv_l" + std::to_string(l), w.d_conv_inv, PQ, PQ, w.stream);
+        // invert urc
+        InvertConv_cu(w.solver, w.solver_params, w.d_solver_work, w.d_solver_work_bytes, w.h_solver_work, w.h_solver_work_bytes,
+                      w.d_urc + offset, w.d_conv_lu, w.d_conv_inv, w.d_ipiv, info_l + INFO_GETRF_UR, info_l + INFO_GETRS_UR, PQ, w.stream);
+        dump::WriteDevice("urc_inv_l" + std::to_string(l), w.d_conv_inv, PQ, PQ, w.stream);
+    }
+
     Mark(w.timer, STAGE_END, w.stream);
 
     // Dumps for debug_target only (no-op otherwise)
