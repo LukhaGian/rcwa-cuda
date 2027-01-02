@@ -141,5 +141,11 @@ __global__ void AssemblePQ(cuda_Complex_d* d_M, const cuda_Complex_d* d_inv, con
 // Function that builds the the Omega2 matrix
 void Omega2(cublasHandle_t blas, const cuda_Complex_d* d_P, const cuda_Complex_d* d_Q, cuda_Complex_d* d_Omega2, int PQ);
 
-// Function that solves the eigenvalue problem Omega2 W = diag(lambda2) W
+// Function that solves the eigenvalue problem Omega2 W = W diag(lambda2)
 void LayerEig_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, cuda_Complex_d* d_Omega2, cuda_Complex_d* d_lambda2, cuda_Complex_d* d_W, void* d_work, size_t d_work_bytes, void* h_work, size_t h_work_bytes, int* d_info, int PQ);
+
+// Kernel that computes sqrt(lambda2) and its inverse
+__global__ void LayerLambda(cuda_Complex_d* d_lambda, cuda_Complex_d* d_inv_lambda, int n);
+
+// Function that computes V_i = Q_i W_i diag(1/lambda)
+void LayerV_cu(cublasHandle_t blas, cuda_Complex_d* d_lambda, cuda_Complex_d* d_inv_lambda, const cuda_Complex_d* d_Q, const cuda_Complex_d* d_W, cuda_Complex_d* d_tmp, cuda_Complex_d* d_V, int PQ, cudaStream_t stream);

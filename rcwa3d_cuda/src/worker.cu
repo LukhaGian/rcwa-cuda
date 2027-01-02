@@ -111,6 +111,7 @@ static void MallocDeviceWork(StreamWorker& w)
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_Omega2), w.S_block_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_lambda2), w.lambda2_bytes));
     CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_W_i), w.S_block_bytes));
+    CHECK(cudaMalloc(reinterpret_cast<void**>(&w.d_inv_lambda), w.lambda2_bytes));
 }
 
 static void FreeDeviceWork(StreamWorker& w)
@@ -118,6 +119,7 @@ static void FreeDeviceWork(StreamWorker& w)
     /*
     Function that frees the working buffers in device.
     */
+    CHECK(cudaFree(w.d_inv_lambda));
     CHECK(cudaFree(w.d_W_i));
     CHECK(cudaFree(w.d_lambda2));
     CHECK(cudaFree(w.d_Omega2));
@@ -367,6 +369,12 @@ static void SolveWavelength(StreamWorker& w, int i, const Device& device, const 
         Mark(w.timer, STAGE_LAYER_SMATRIX, w.stream);
         dump::WriteDevice("lambda2_l" + std::to_string(l), w.d_lambda2, 2 * PQ, 1, w.stream);
         dump::WriteDevice("W_l" + std::to_string(l), w.d_W_i, 2 * PQ, 2 * PQ, w.stream);
+        cuda_Complex_d* d_lambda = w.d_lambda2; // it holds lambda from here on
+        cuda_Complex_d* d_V_i = w.d_P_i; // it holds d_V_i from here on
+        // Eigen modes
+        LayerV_cu(w.blas, d_lambda, w.d_inv_lambda, w.d_Q_i, w.d_W_i, w.d_Omega2, d_V_i, PQ, w.stream);
+        dump::WriteDevice("lambda_l" + std::to_string(l), d_lambda, 2 * PQ, 1, w.stream);
+        dump::WriteDevice("V_l" + std::to_string(l), d_V_i, 2 * PQ, 2 * PQ, w.stream);
     }
 
     Mark(w.timer, STAGE_END, w.stream);

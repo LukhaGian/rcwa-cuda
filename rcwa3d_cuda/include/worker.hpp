@@ -96,6 +96,8 @@ struct StreamWorker
     int num_info{}; // INFO_PER_LAYER * num_layers slots in d_info and in h_info
     int* d_info{}; // one slot per solver call of a wavelength
     int* h_info{}; // pinned copy, checked after the per-wavelength sync
+    // eigenmodes of layer
+    cuda_Complex_d* d_inv_lambda{}; // 2PQ 1/lambda, with lambda = sqrt(lambda2)
     // shape descriptors in device, allocated by capacity in InitWorker, filled by RunWorker
     ShapeDesc* d_er_desc{};
     ShapeDesc* d_ur_desc{};

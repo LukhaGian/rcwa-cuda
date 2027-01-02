@@ -457,7 +457,7 @@ void LayerEig_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, cuda_Comp
                  void* d_work, size_t d_work_bytes, void* h_work, size_t h_work_bytes, int* d_info, int PQ)
 {
     /*
-    Function that solves the eigenvalue problem Omega2 W = diag(lambda2) W via cusolverDnXgeev, right eigenvectors only.
+    Function that solves the eigenvalue problem Omega2 W = W diag(lambda2) via cusolverDnXgeev, right eigenvectors only.
     d_Omega2 is overwritten. Xgeev is a hybrid CPU-GPU algorithm: it blocks the calling thread until it is done.
     The solver handle must already be bound to the worker's stream.
     */
@@ -465,4 +465,38 @@ void LayerEig_cu(cusolverDnHandle_t solver, cusolverDnParams_t params, cuda_Comp
     CHECK(cusolverDnXgeev(solver, params, CUSOLVER_EIG_MODE_NOVECTOR, CUSOLVER_EIG_MODE_VECTOR, n, CUDA_C_64F, d_Omega2, n,
                           CUDA_C_64F, d_lambda2, CUDA_C_64F, nullptr, n, CUDA_C_64F, d_W, n, CUDA_C_64F, 
                           d_work, d_work_bytes, h_work, h_work_bytes, d_info));
+}
+
+__global__ void LayerLambda(cuda_Complex_d* d_lambda, cuda_Complex_d* d_inv_lambda, int n)
+{
+    /*
+    Kernel that computes lambda = sqrt(lambda2) and its inverse. 
+    */
+    const int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= n)
+        return;
+    const cuda_Complex_d lambda = cuUnsignedSqrt(d_lambda[idx]);
+    d_lambda[idx] = lambda;
+    d_inv_lambda[idx] = ToCu(1.0 / ToCplx(lambda));
+}
+
+void LayerV_cu(cublasHandle_t blas, cuda_Complex_d* d_lambda, cuda_Complex_d* d_inv_lambda, const cuda_Complex_d* d_Q, 
+               const cuda_Complex_d* d_W, cuda_Complex_d* d_tmp, cuda_Complex_d* d_V, int PQ, cudaStream_t stream)
+{
+    /*
+    Function that computes first the sqrt and the inverse of lambda2, calling LayerLambda<<<>>>().
+    Then the function computes V_i = Q_i W_i (1/lambda): Zdgmm scales the columns of W_i into d_tmp and then Zgemm multiplies by Q_i into d_V.
+    cuBLAS handle must already be bound to the stream.
+    */
+    const int n = 2 * PQ;
+    const int threads = 256;
+    // sqrt and inverse of lambda2
+    LayerLambda<<<(n + threads - 1) / threads, threads, 0, stream>>>(d_lambda, d_inv_lambda, n);
+    CHECK(cudaGetLastError());
+    // d_tmp = W_i diag(1/lambda)
+    CHECK(cublasZdgmm(blas, CUBLAS_SIDE_RIGHT, n, n, d_W, n, d_inv_lambda, 1, d_tmp, n));
+    // d_V = Q_i d_tmp
+    const cuda_Complex_d alpha = make_cuDoubleComplex(1.0, 0.0);
+    const cuda_Complex_d beta = make_cuDoubleComplex(0.0, 0.0);
+    CHECK(cublasZgemm(blas, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &alpha, d_Q, n, d_tmp, n, &beta, d_V, n));
 }
