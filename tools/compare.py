@@ -7,7 +7,7 @@ Files are paired by wavelength and name: cpu_w{i}_{name}.bin <-> gpu_w{i}_{name}
 The CPU file is the reference.
 Error metric (normwise): max|gpu - cpu| / max|cpu|, with the (m, n) of the worst entry.
 A file present on one side only counts as a failure.
-Eigenvalues and eigenvectors (lambda2_l*, W_l*) are skipped: their order and scaling differ between
+Eigenpairs and what inherits their basis (lambda2_l*, lambda_l*, W_l*, V_l*) are skipped: their order and scaling differ between
 the builds, so tools/check_eig.py checks them instead.
 
 Usage: python3 tools/compare.py [dump_dir] [--tol 1e-10]
@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 FILE_RE = re.compile(r"^(cpu|gpu)_w(\d+)_(.+)\.bin$")
-SKIP_RE = re.compile(r"^(lambda2|W)_l\d+$")  # basis-dependent: checked by tools/check_eig.py
+SKIP_RE = re.compile(r"^(lambda2|lambda|W|V)_l\d+$")  # basis-dependent: checked by tools/check_eig.py
 
 
 def read_dump(path):
