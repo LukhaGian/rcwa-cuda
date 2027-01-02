@@ -34,10 +34,15 @@ enum InfoSlot : int
     INFO_GETRF_UR,
     INFO_GETRS_UR,
     INFO_GEEV,
-    INFO_PER_LAYER // keep last; we will add INFO_GEEV before it
+    INFO_GETRF_W,
+    INFO_GETRS_W,
+    INFO_GETRF_V,
+    INFO_GETRS_V,
+    INFO_PER_LAYER // keep last
 };
 
-inline constexpr const char* info_names[INFO_PER_LAYER] = {"getrf(erc)", "getrs(erc)", "getrf(urc)", "getrs(urc)", "geev"};
+inline constexpr const char* info_names[INFO_PER_LAYER] = {"getrf(erc)", "getrs(erc)", "getrf(urc)", "getrs(urc)", 
+                                                           "geev", "getrf(W)", "getrs(W)", "getrf(V)", "getrs(V)"};
 
 // struct that defines one worker: a host thread drives one stream with its own handles and buffers on one GPU
 struct StreamWorker
@@ -84,7 +89,7 @@ struct StreamWorker
     // layer eigenproblem
     cuda_Complex_d* d_conv_lu{}; // copy of one layer's erc or urc and overwritten in place by its LU factorization (via getrf)
     cuda_Complex_d* d_conv_inv{}; // inverse of erc (then urc) of the working layer (via getrs, using I as the rhs)
-    int64_t* d_ipiv{}; // LU pivots for d_conv_lu, PQ values (64-bit cuSolverDnX API)
+    int64_t* d_ipiv{}; // LU pivots for d_conv_lu (PQ values) and d_W_i and d_V_i (2PQ values), 2PQ values allocated (64-bit cuSolverDnX API)
     cuda_Complex_d* d_P_i{}; // 2PQ x 2PQ (S_block_bytes)
     cuda_Complex_d* d_Q_i{}; // 2PQ x 2PQ (S_block_bytes)
     cuda_Complex_d* d_Omega2{}; // P_i Q_i, 2PQ x 2PQ (overwritten by geev)

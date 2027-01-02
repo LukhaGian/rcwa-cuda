@@ -157,9 +157,14 @@ static void MallocSolverWork(StreamWorker& w)
     const int PQ = (2 * w.sizes.Nx_harmonics + 1) * (2 * w.sizes.Ny_harmonics + 1);
     size_t d_bytes = 0;
     size_t h_bytes = 0;
-    // DnXgetrf bufferSize
+    // DnXgetrf bufferSize for PQ LU factorization
     CHECK(cusolverDnXgetrf_bufferSize(w.solver, w.solver_params, static_cast<int64_t>(PQ), static_cast<int64_t>(PQ), 
                                       CUDA_C_64F, w.d_conv_lu, static_cast<int64_t>(PQ), CUDA_C_64F, &d_bytes, &h_bytes));
+    w.d_solver_work_bytes = std::max(w.d_solver_work_bytes, d_bytes);
+    w.h_solver_work_bytes = std::max(w.h_solver_work_bytes, h_bytes);
+    // DnXgetrf bufferSize for 2PQ LU factorization
+    CHECK(cusolverDnXgetrf_bufferSize(w.solver, w.solver_params, static_cast<int64_t>(2*PQ), static_cast<int64_t>(2*PQ), 
+                                      CUDA_C_64F, w.d_W_i, static_cast<int64_t>(2*PQ), CUDA_C_64F, &d_bytes, &h_bytes));
     w.d_solver_work_bytes = std::max(w.d_solver_work_bytes, d_bytes);
     w.h_solver_work_bytes = std::max(w.h_solver_work_bytes, h_bytes);
     // DnXgeev_bufferSize
@@ -262,7 +267,7 @@ void InitWorker(StreamWorker& w, int gpu, const WorkerSizes& sizes, bool debug)
     w.wave_vector_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ);
     w.S_block_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(2 * PQ) * (2 * PQ);
     w.conv_layer_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(PQ) * PQ;
-    w.ipiv_bytes = sizeof(int64_t) * static_cast<size_t>(PQ);
+    w.ipiv_bytes = sizeof(int64_t) * 2 * static_cast<size_t>(PQ); // ma size needed: if PQ only the first PQ entries are used
     w.lambda2_bytes = sizeof(cuda_Complex_d) * static_cast<size_t>(2 * PQ);
     w.num_info = INFO_PER_LAYER * num_layers; // num_info is the total number of solver operation x no. of layers
     // Batched 2D FFT over all layers, plan bound to worker w's stream

@@ -149,3 +149,6 @@ __global__ void LayerLambda(cuda_Complex_d* d_lambda, cuda_Complex_d* d_inv_lamb
 
 // Function that computes V_i = Q_i W_i diag(1/lambda)
 void LayerV_cu(cublasHandle_t blas, cuda_Complex_d* d_lambda, cuda_Complex_d* d_inv_lambda, const cuda_Complex_d* d_Q, const cuda_Complex_d* d_W, cuda_Complex_d* d_tmp, cuda_Complex_d* d_V, int PQ, cudaStream_t stream);
+
+// Kernel that sets VO as a dense matrix from its 3 bands
+__global__ void SetV0Dense(cuda_Complex_d* d_M, const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub, int PQ);

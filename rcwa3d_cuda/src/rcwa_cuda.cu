@@ -500,3 +500,25 @@ void LayerV_cu(cublasHandle_t blas, cuda_Complex_d* d_lambda, cuda_Complex_d* d_
     const cuda_Complex_d beta = make_cuDoubleComplex(0.0, 0.0);
     CHECK(cublasZgemm(blas, CUBLAS_OP_N, CUBLAS_OP_N, n, n, n, &alpha, d_Q, n, d_tmp, n, &beta, d_V, n));
 }
+
+__global__ void SetV0Dense(cuda_Complex_d* d_M, const cuda_Complex_d* d_V0_cb, const cuda_Complex_d* d_V0_lb, const cuda_Complex_d* d_V0_ub, int PQ)
+{
+    /*
+    Kernel that sets and expands the three bands of V0 (cb, lb, ub) into a dense 2PQ x 2PQ matrix M.
+    One entry per thread, one thread for each matrix entry.
+    */
+    const int n = 2 * PQ;
+    const int idx = blockIdx.x * blockDim.x + threadIdx.x;
+    if (idx >= n * n)
+        return;
+    const int c = idx / n;
+    const int r = idx % n;
+    cuda_Complex_d val = make_cuDoubleComplex(0.0, 0.0);
+    if (r == c) // main diagonal
+        val = d_V0_cb[r];
+    else if (r == c + PQ) // lower band
+        val = d_V0_lb[c];
+    else if (c == r + PQ) // upper band
+        val = d_V0_ub[r];
+    d_M[idx] = val;
+}
