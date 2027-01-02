@@ -207,6 +207,8 @@ ScatteringMatrix SMatrixLayer(const Matrix& erc, const Matrix& urc, Real thickne
     {
         V_i.col(j) /= lambda(j); // potential division by 0...
     }
+    dump::WriteEigen("lambda_l" + std::to_string(layer), lambda.matrix()); // lambda is an Array expression: .matrix() for WriteEigen
+    dump::WriteEigen("V_l" + std::to_string(layer), V_i);
 
     Matrix W_i_inv_W0 = W_i.partialPivLu().solve(W0);
     Matrix V_i_inv_V0 = V_i.partialPivLu().solve(V0);
